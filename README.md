@@ -15,7 +15,9 @@ uv pip install -r requirements-dev.txt
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Set `DATABASE_URL` in `backend/.env` to your local PostgreSQL connection URI. Keep credentials out of Git. No application tables are required for this check.
+Set `DATABASE_URL` in `backend/.env` to your local PostgreSQL connection URI. Replace the example password and port with your local values. Use a dedicated login such as `warung_app` with only `CONNECT` on the application database for this health check. Keep administrator credentials separate. The application does not need superuser access, schema creation privileges or tables to run `SELECT 1`.
+
+Keep PostgreSQL on a supported, patched version and bind local services to loopback. Keep secrets out of Git and out of frontend code. Only placeholder values belong in `backend/.env.example`.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q
