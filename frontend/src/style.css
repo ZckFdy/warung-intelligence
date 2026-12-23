@@ -30,3 +30,34 @@ body {
 .badge::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .ok { color: #087650; background: #e2f8ec; }
 .down { color: #ac3329; background: #ffebe6; }
+nav a { padding: 10px 14px; color: #475569; border-radius: 10px; }
+nav a[aria-current], nav a:hover { background: #e2f5eb; color: #10644e; }
+.catalog button { cursor: pointer; font-size: 14px; font-weight: 700; }
+.catalog button:disabled { opacity: .5; cursor: default; }
+.primary, .kind { display: inline-flex; align-items: center; gap: 8px; }
+.primary { background: #10644e; color: white; padding: 12px 18px; border-radius: 12px; }
+.primary:hover { background: #084c3a; }
+.kind { padding: 18px 4px; color: #52655e; text-transform: capitalize; border-bottom: 3px solid transparent; }
+.kind[aria-pressed=true] { color: #10644e; border-color: currentColor; }
+.catalog :is(input, select, textarea) {
+  padding: 10px 12px; border: 1px solid #cedad5; border-radius: 10px;
+  font-weight: 500; font-size: 14px; background: white; outline-color: #10644e;
+}
+.catalog input, .catalog textarea { width: 100%; }
+.catalog input[type=search] { padding-left: 40px; }
+.catalog label { display: grid; gap: 7px; min-width: 0; font-size: 13px; font-weight: 700; }
+.catalog dialog { margin: auto; padding: 24px; border-radius: 20px; color: inherit; width: min(480px,94vw); max-height: 92dvh; }
+.catalog dialog::backdrop { background: #102d2666; }
+.catalog table { width: 100%; text-align: left; font-size: 14px; }
+.catalog th { background: #f1f6f3; color: #475c54; font-size: 13px; }
+.catalog th, .catalog td { padding: 15px 20px; overflow-wrap: anywhere; }
+.catalog tr + tr { border-top: 1px solid #e2e8e4; }
+.stock { display: inline-block; text-transform: capitalize; padding: 5px 11px; font-size: 12px; font-weight: 700; border-radius: 20px; }
+.habis { color: #a1342a; background: #ffebe6; }
+.menipis { color: #864917; background: #fff0d4; }
+.aman { color: #087650; background: #e2f8ec; }
+@media (max-width: 660px) {
+  .catalog table:has(.stock) { min-width: 590px; }
+  .catalog th, .catalog td { padding: 12px; }
+  .catalog dialog { padding: 18px; }
+}

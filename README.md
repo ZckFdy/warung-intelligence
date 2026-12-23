@@ -2,7 +2,7 @@
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**Current status** — The React status page checks FastAPI and PostgreSQL connectivity. Checkout and reporting are planned.
+**Current status** — The React app checks connectivity and manages a searchable catalog of products and suppliers. Checkout and reporting are planned.
 
 ## Run the backend locally
 
@@ -32,7 +32,47 @@ Open [the health endpoint](http://127.0.0.1:8000/api/v1/health) or [Swagger UI](
 | HTTP 503 with `DATABASE_UNAVAILABLE` | The API responded but the database check failed. Check the connection URI and PostgreSQL service. |
 | Connection refused | Check that Uvicorn is listening on port 8000. |
 
-## Run the status page
+## Create the catalog tables
+
+Open another terminal in `backend`. Set `MIGRATION_DATABASE_URL` in the shell or in the ignored file `.local/migration.env`. Use a PostgreSQL URI for the same database as the API, with a separate migration role granted `CONNECT` on the database and `USAGE, CREATE` on the public schema. Use that same role for future migrations.
+
+```powershell
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m alembic current
+```
+
+Revision `0001_catalog` creates `products`, `stock_balances` and `suppliers`. Each balance references a single product and defaults to zero quantity and cost. Product creation must insert both rows in one transaction. No sample products are inserted by the migration.
+
+For integration tests, set `TEST_POSTGRES_URL` in the test shell to a local PostgreSQL URI with permission to create databases. Run `.\.venv\Scripts\python.exe -m pytest -q`. Each integration test creates and removes its own randomly named database. Without this variable, pytest skips the database tests. Downgrading the catalog in a real database drops its tables and data.
+
+## Catalog API
+
+After the migration, run [grant_catalog.sql](backend/grant_catalog.sql) as the table owner on the same database. Replace `warung_app` in the script if your application login has a different name. Repeat this step if you drop and recreate the tables.
+
+| Endpoint | Behavior |
+|---|---|
+| `POST /api/v1/products` | Register a product and its zero balance in one transaction. |
+| `GET /api/v1/products?q=mi&status=habis` | Search by code or name and optionally filter by stock status. |
+| `POST /api/v1/suppliers` | Save a supplier with a required `name` and an optional `note`. |
+| `GET /api/v1/suppliers?q=jaya` | Search suppliers by name. |
+
+Both lists return `items`, `total`, `page` and `limit`, newest first. Searches ignore case. Pagination starts at page 1 with 20 items by default and up to 100 per page. Stock status is `habis` at zero, `menipis` above zero through the minimum, and `aman` above the minimum.
+
+Send a JSON request to `POST /api/v1/products` using [Swagger UI](http://127.0.0.1:8000/docs).
+
+```json
+{
+  "code": " mi01 ",
+  "name": "Mi instan",
+  "unit": "bungkus",
+  "sale_price": 3500,
+  "minimum_stock": 7
+}
+```
+
+The API trims surrounding whitespace and uppercases the code. A successful registration returns HTTP 201 with code `MI01`, quantity 0 and average cost 0. Both rows are written in one transaction. Reusing the code returns 409. Invalid fields, including an opening quantity or cost, return 422.
+
+## Run the frontend
 
 Keep the backend running. Open a second PowerShell terminal at the repository root with Node.js 22.12+ and npm installed.
 
@@ -43,6 +83,8 @@ npm run dev
 ```
 
 Open [the local status page](http://127.0.0.1:5173/). Vite forwards requests under `/api` to FastAPI on port 8000. The page checks every 15 seconds and on demand. Each request has a 10-second timeout. If FastAPI cannot be reached, the database status remains unknown.
+
+Open [the catalog](http://127.0.0.1:5173/#katalog) to register products and suppliers. Search by product name or code, filter by stock status, or search suppliers by name. If upgrading from the product registration API, rerun `backend/grant_catalog.sql` as the catalog owner to grant the new permissions.
 
 Run these checks from `frontend`. The browser tests simulate API responses.
 

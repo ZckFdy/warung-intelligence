@@ -4,9 +4,26 @@ from pathlib import Path
 import psycopg
 from dotenv import load_dotenv
 from fastapi import FastAPI, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+from app.products import router
+from app.catalog import router as catalog_router
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 app = FastAPI(title="Warung Intelligence")
+app.include_router(router, prefix="/api/v1")
+app.include_router(catalog_router, prefix="/api/v1")
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_input(request, error: RequestValidationError):
+    issue = error.errors()[0]
+    field = issue["loc"][-1] if issue["loc"] else "body"
+    return JSONResponse(status_code=422, content={
+        "code": "INVALID_INPUT", "field": field,
+        "message": f"Periksa kembali nilai {field}.",
+    })
 
 
 def database_ready() -> bool:

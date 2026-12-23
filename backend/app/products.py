@@ -1,0 +1,82 @@
+import os
+from functools import lru_cache
+
+from fastapi import APIRouter
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import create_engine, make_url, text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.pool import NullPool
+
+router = APIRouter(tags=["Products"])
+
+
+class ProductCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, strict=True)
+
+    code: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    category: str | None = None
+    unit: str = Field(min_length=1)
+    sale_price: int = Field(gt=0, le=2**63 - 1)
+    minimum_stock: int = Field(default=0, ge=0, le=2**31 - 1)
+
+    @field_validator("code")
+    @classmethod
+    def normalize_code(cls, code: str) -> str:
+        return code.upper()
+
+    @field_validator("code", "name", "unit", "category")
+    @classmethod
+    def reject_null_bytes(cls, value: str | None) -> str | None:
+        if value and "\x00" in value:
+            raise ValueError("Karakter NUL tidak diizinkan.")
+        return value
+
+
+class ProductCreated(ProductCreate):
+    id: int
+    quantity: int
+    average_cost: int
+
+
+@lru_cache(maxsize=1)
+def database(url: str):
+    return create_engine(
+        make_url(url).set(drivername="postgresql+psycopg"),
+        connect_args={"connect_timeout": 3}, poolclass=NullPool,
+    )
+
+
+@router.post("/products", status_code=201, response_model=ProductCreated)
+def create_product(product: ProductCreate):
+    url = os.getenv("DATABASE_URL")
+    if url:
+        try:
+            with database(url).begin() as connection:
+                # The unique index also covers simultaneous registrations.
+                product_id = connection.scalar(text("""
+                    INSERT INTO products (code, name, category, unit, sale_price, minimum_stock)
+                    VALUES (:code, :name, :category, :unit, :sale_price, :minimum_stock)
+                    ON CONFLICT (code) DO NOTHING RETURNING id
+                """), product.model_dump())
+                if product_id is None:
+                    return JSONResponse(status_code=409, content={
+                        "code": "DUPLICATE_PRODUCT_CODE", "field": "code",
+                        "message": "Kode produk sudah digunakan.",
+                    })
+                balance = connection.execute(text("""
+                    INSERT INTO stock_balances (product_id) VALUES (:id)
+                    RETURNING quantity, average_cost
+                """), {"id": product_id}).one()
+                return ProductCreated(
+                    **product.model_dump(), id=product_id,
+                    quantity=balance.quantity, average_cost=int(balance.average_cost),
+                )
+        except SQLAlchemyError:
+            # Leaving the transaction on an exception rolls back both writes.
+            pass
+    return JSONResponse(status_code=503, content={
+        "code": "PRODUCT_WRITE_FAILED",
+        "message": "Produk tidak dapat disimpan. Periksa koneksi database.",
+    })

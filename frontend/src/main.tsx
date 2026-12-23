@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { CircleAlert, CircleCheck, Clock3, Database, Monitor, RefreshCw, Server, Store } from 'lucide-react'
+import { CircleAlert, CircleCheck, Clock3, Database, RefreshCw, Server, Store } from 'lucide-react'
+import { Catalog } from './Catalog'
 import { checkHealth, type Health } from './health'
 import '@fontsource-variable/plus-jakarta-sans'
 import './style.css'
@@ -16,6 +17,15 @@ const messages = {
 }
 
 function App() {
+  const [catalog, setCatalog] = useState(location.hash === '#katalog')
+  useEffect(() => {
+    const navigate = () => setCatalog(location.hash === '#katalog')
+    window.addEventListener('hashchange', navigate)
+    return () => window.removeEventListener('hashchange', navigate)
+  }, [])
+  useEffect(() => {
+    document.title = (catalog ? 'Katalog' : 'Status sistem') + ' · Warung Intelligence'
+  }, [catalog])
   const [status, setStatus] = useState<Health | 'loading'>('loading')
   const [checked, setChecked] = useState('')
   const [busy, setBusy] = useState(false)
@@ -49,15 +59,18 @@ function App() {
 
   return <>
     <header className="border-b border-[#e2e8e4] bg-white">
-      <div className="wrap flex h-19 items-center justify-between">
+      <div className="wrap flex min-h-19 flex-wrap items-center justify-between gap-3 py-3">
         <div className="flex items-center gap-3 text-lg font-extrabold tracking-tight">
           <span className="rounded-xl bg-[#10644e] p-2 text-white"><Store size={23}/></span>
           Warung Intelligence
         </div>
-        <span className="hidden items-center gap-2 text-sm text-slate-600 sm:flex"><Monitor size={16}/>Server lokal</span>
+        <nav className="flex gap-2 text-sm font-bold">
+          <a href="#katalog" aria-current={catalog ? 'page' : undefined}>Katalog</a>
+          <a href="#status" aria-current={!catalog ? 'page' : undefined}>Status sistem</a>
+        </nav>
       </div>
     </header>
-    <main className="wrap py-9 sm:py-16">
+    {catalog ? <Catalog/> : <main className="wrap py-9 sm:py-16">
       <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Status sistem</h1>
         <button onClick={refresh} disabled={busy} className="flex cursor-pointer items-center gap-2 rounded-xl bg-[#10644e] px-5 py-3 text-sm font-bold text-white hover:bg-[#084c3a] disabled:opacity-70">
@@ -87,7 +100,7 @@ function App() {
         <span className="flex items-center gap-2"><Clock3 size={16}/>Terakhir diperiksa {checked || '—'}</span>
         <span>Otomatis setiap {REFRESH_SECONDS} detik</span>
       </footer>
-    </main>
+    </main>}
   </>
 }
 

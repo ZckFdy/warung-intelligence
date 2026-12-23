@@ -1,0 +1,92 @@
+import os
+from contextlib import contextmanager
+from typing import Literal
+
+from fastapi import APIRouter, Query
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.products import database
+
+router = APIRouter()
+
+
+class SupplierCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, strict=True)
+    name: str = Field(min_length=1, pattern=r"^[^\x00]+$")
+    note: str | None = Field(default=None, pattern=r"^[^\x00]*$")
+
+
+@contextmanager
+def catalog_connection():
+    url = os.getenv("DATABASE_URL")
+    if not url:
+        raise SQLAlchemyError("Missing database configuration")
+    with database(url).begin() as connection:
+        yield connection
+
+
+def unavailable():
+    return JSONResponse(status_code=503, content={
+        "code": "CATALOG_UNAVAILABLE",
+        "message": "Katalog tidak tersedia. Periksa koneksi database.",
+    })
+
+
+@router.post("/suppliers", tags=["Suppliers"], status_code=201)
+def create_supplier(supplier: SupplierCreate):
+    try:
+        with catalog_connection() as db:
+            return dict(db.execute(text("""
+                INSERT INTO suppliers (name, note) VALUES (:name, :note)
+                RETURNING id, name, note
+            """), supplier.model_dump()).mappings().one())
+    except SQLAlchemyError:
+        return unavailable()
+
+
+def listing(query, params, page, limit):
+    # Only internal SQL templates are interpolated. User input stays in bind parameters.
+    try:
+        with catalog_connection() as db:
+            total = db.scalar(text(f"SELECT count(*) FROM ({query}) AS matches"), params)
+            rows = db.execute(text(f"{query} ORDER BY id DESC LIMIT :limit OFFSET :offset"),
+                              {**params, "limit": limit, "offset": (page - 1) * limit})
+            return {"items": [dict(row) for row in rows.mappings()], "total": total,
+                    "page": page, "limit": limit}
+    except SQLAlchemyError:
+        return unavailable()
+
+
+@router.get("/products", tags=["Products"])
+def products(q: str = Query("", pattern=r"^[^\x00]*$"),
+             status: Literal["habis", "menipis", "aman"] | None = None,
+             page: int = Query(1, ge=1), limit: int = Query(20, ge=1, le=100)):
+    query = """
+        SELECT * FROM (
+            SELECT p.id, p.code, p.name, p.category, p.unit, p.sale_price,
+                   p.minimum_stock, b.quantity,
+                   CASE WHEN b.quantity = 0 THEN 'habis'
+                        WHEN b.quantity <= p.minimum_stock THEN 'menipis'
+                        ELSE 'aman' END AS status
+            FROM products p JOIN stock_balances b ON b.product_id = p.id
+            WHERE strpos(lower(p.name), lower(:q)) > 0
+               OR strpos(lower(p.code), lower(:q)) > 0
+        ) AS catalog
+    """
+    params = {"q": q.strip()}
+    if status:
+        query += " WHERE status = :status"
+        params["status"] = status
+    return listing(query, params, page, limit)
+
+
+@router.get("/suppliers", tags=["Suppliers"])
+def suppliers(q: str = Query("", pattern=r"^[^\x00]*$"),
+              page: int = Query(1, ge=1), limit: int = Query(20, ge=1, le=100)):
+    return listing("""
+        SELECT id, name, note FROM suppliers
+        WHERE strpos(lower(name), lower(:q)) > 0
+    """, {"q": q.strip()}, page, limit)
