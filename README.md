@@ -2,11 +2,57 @@
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**Planning stage.** The application has not been implemented. The first milestone is a local demo with simulated data.
+**Current status** — The React status page checks FastAPI and PostgreSQL connectivity. Checkout and reporting are planned.
+
+## Run the backend locally
+
+Use Python 3.12, [uv](https://docs.astral.sh/uv/) and a running PostgreSQL database. From the repository root in PowerShell, run the following commands.
+
+```powershell
+cd backend
+uv venv --python 3.12 .venv
+uv pip install -r requirements-dev.txt
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+Set `DATABASE_URL` in `backend/.env` to your local PostgreSQL connection URI. Keep credentials out of Git. No application tables are required for this check.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
+```
+
+Open [the health endpoint](http://127.0.0.1:8000/api/v1/health) or [Swagger UI](http://127.0.0.1:8000/docs). Each health request runs `SELECT 1` against PostgreSQL.
+
+| Result | Meaning |
+|---|---|
+| HTTP 200 | The API and database both responded. |
+| HTTP 503 with `DATABASE_UNAVAILABLE` | The API responded but the database check failed. Check the connection URI and PostgreSQL service. |
+| Connection refused | Check that Uvicorn is listening on port 8000. |
+
+## Run the status page
+
+Keep the backend running. Open a second PowerShell terminal at the repository root with Node.js 22.12+ and npm installed.
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+Open [the local status page](http://127.0.0.1:5173/). Vite forwards requests under `/api` to FastAPI on port 8000. The page checks every 15 seconds and on demand. Each request has a 10-second timeout. If FastAPI cannot be reached, the database status remains unknown.
+
+Run these checks from `frontend`. The browser tests simulate API responses.
+
+```powershell
+npm run build
+npx playwright install chromium
+npx playwright test
+```
 
 ## Planned repository structure
 
-This README is the first file in the repository. Each directory will be added with its first working example, test or document.
+Directories are added as each feature is implemented.
 
 ```text
 warung-intelligence/
@@ -61,4 +107,4 @@ Can a regression model predict tomorrow’s unit sales more accurately than sale
 
 ## Availability and limits
 
-There is no runnable release yet. Setup instructions and screenshots will be added after the first reproducible demo. The first version is intended for a single local operator using cash transactions. Multi-user access, formal accounting, purchasing recommendations and model monitoring are later milestones.
+The checkout demo is still in development. The first version is intended for a single local operator using cash transactions. Multi-user access, formal accounting, purchasing recommendations and model monitoring are later milestones.

@@ -1,0 +1,32 @@
+@import "tailwindcss";
+
+body {
+  font-family: "Plus Jakarta Sans Variable", sans-serif;
+  background: #f7f9f7;
+  color: #162e28;
+}
+.wrap { width: min(960px, 90%); margin: auto; }
+.banner {
+  display: flex;
+  justify-content: space-between;
+  border-radius: 20px;
+  overflow: hidden;
+  color: #095c43;
+  background: #dff5e9;
+}
+.warning { background: #fff1da; color: #883b12; }
+.badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  padding: 7px 12px;
+  border-radius: 24px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #475569;
+  background: #f1f5f9;
+}
+.badge::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.ok { color: #087650; background: #e2f8ec; }
+.down { color: #ac3329; background: #ffebe6; }

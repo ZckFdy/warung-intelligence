@@ -1,0 +1,35 @@
+import os
+from pathlib import Path
+
+import psycopg
+from dotenv import load_dotenv
+from fastapi import FastAPI, Response
+
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+app = FastAPI(title="Warung Intelligence")
+
+
+def database_ready() -> bool:
+    url = os.getenv("DATABASE_URL")
+    if not url:
+        return False
+    try:
+        with psycopg.connect(url, connect_timeout=3, autocommit=True) as connection:
+            return connection.execute("SELECT 1").fetchone() == (1,)
+    except psycopg.Error:
+        return False
+
+
+@app.get("/api/v1/health", responses={503: {"description": "Database unavailable"}})
+def health(response: Response) -> dict[str, str]:
+    response.headers["Cache-Control"] = "no-store"
+    if database_ready():
+        return {"service": "ok", "database": "ok"}
+
+    response.status_code = 503
+    return {
+        "service": "ok",
+        "database": "unavailable",
+        "code": "DATABASE_UNAVAILABLE",
+        "message": "Database tidak tersedia.",
+    }
