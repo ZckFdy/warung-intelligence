@@ -7,6 +7,7 @@ import shutil
 import subprocess
 from uuid import uuid4
 
+from cryptography.fernet import Fernet
 import psycopg
 from psycopg import sql
 
@@ -15,30 +16,51 @@ from practice import NAME, ROOT, url
 DIRECTORY = ROOT / ".local/backups"
 
 
-def run(tool, db, *args):
+KEY = ROOT / ".local/keys/backup.key"
+
+
+def initialize():
+    KEY.parent.mkdir(parents=True, exist_ok=True)
+    with KEY.open("xb") as file:
+        file.write(Fernet.generate_key())
+    print("Keep an offline copy of", KEY)
+
+
+def run(tool, db, *args, data=None):
     binary = ROOT / ".local/pgsql/bin" / (tool + ".exe")
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PG")}
     env.update(PGHOST=db.host, PGPORT=str(db.port or 5432), PGUSER=db.username,
                PGPASSWORD=db.password or "", PGCONNECT_TIMEOUT="5")
-    subprocess.run([str(binary) if binary.exists() else shutil.which(tool) or tool,
-                    "--no-password", "--dbname", db.database, *args], env=env, check=True)
+    return subprocess.run([str(binary) if binary.exists() else shutil.which(tool) or tool,
+                    "--no-password", "--dbname", db.database, *args], env=env, input=data, stdout=subprocess.PIPE, check=True).stdout
 
 
 def backup(source, mode):
     DIRECTORY.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    path = DIRECTORY / f"{mode}-{stamp}-{uuid4().hex[:8]}.dump"
+    path = DIRECTORY / f"{mode}-{stamp}-{uuid4().hex[:8]}.dump.enc"
     partial = path.with_suffix(".partial")
-    run("pg_dump", source, "--format=custom", "--exclude-table-data=public.staff_sessions",
-        "--file", str(partial))
+    cipher = Fernet(KEY.read_bytes())
+    with psycopg.connect(source.render_as_string(hide_password=False)) as db:
+        if db.execute("SELECT practice FROM store_mode").fetchone() != (mode == "practice",):
+            raise ValueError("Wrong store mode")
+    raw = run("pg_dump", source, "--format=custom", "--exclude-table-data=public.staff_sessions")
+    if not raw.startswith(b"PGDMP"):
+        raise RuntimeError("Missing PostgreSQL archive")
+    partial.write_bytes(cipher.encrypt(raw))
+    if cipher.decrypt(partial.read_bytes()) != raw:
+        raise RuntimeError("Backup verification failed")
     partial.rename(path)
     print("Backup", path.name)
     return path
 
 
 def restore(owner, path):
-    if path.parent.resolve() != DIRECTORY.resolve() or path.suffix != ".dump" or not path.is_file() or path.is_symlink():
+    if path.parent.resolve() != DIRECTORY.resolve() or not path.name.endswith((".dump", ".dump.enc")) or not path.is_file() or path.is_symlink():
         raise ValueError("Choose a trusted local .dump filename")
+    data = path.read_bytes()
+    if path.name.endswith(".enc"):
+        data = Fernet(KEY.read_bytes()).decrypt(data)
     admin = url(".local/admin.env", "ADMIN_DATABASE_URL")
     if admin.port != owner.port:
         raise ValueError("Use the same local PostgreSQL cluster")
@@ -47,7 +69,7 @@ def restore(owner, path):
         db.execute(sql.SQL("CREATE DATABASE {} OWNER {}").format(
             sql.Identifier(target.database), sql.Identifier(owner.username)))
     print("New database", target.database)
-    run("pg_restore", target, "--exit-on-error", "--single-transaction", "--no-owner", str(path))
+    run("pg_restore", target, "--exit-on-error", "--single-transaction", "--no-owner", data=data)
     with psycopg.connect(target.render_as_string(hide_password=False)) as db:
         result = db.execute("""
             SELECT (SELECT version_num FROM alembic_version), (SELECT count(*) FROM products),
@@ -64,9 +86,14 @@ def restore(owner, path):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["backup", "restore"])
-    parser.add_argument("source", help="main or practice for backup, trusted dump filename for restore")
+    parser.add_argument("action", choices=["init", "backup", "restore"])
+    parser.add_argument("source", nargs="?", help="main or practice for backup, trusted dump filename for restore")
     args = parser.parse_args()
+    if args.action == "init":
+        initialize()
+        raise SystemExit(0)
+    if not args.source:
+        parser.error("A database mode or filename is required")
     owner = url(".local/migration.env", "MIGRATION_DATABASE_URL")
     if args.action == "restore":
         restore(owner, DIRECTORY / args.source)
