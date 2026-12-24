@@ -8,6 +8,7 @@ from fastapi import APIRouter, Query, Response
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.sourcing import compare_prices, recent_prices, shopping_lists
 from app.forecast import DAYS, MODELS, compare
 from app.catalog import catalog_connection, unavailable
 from app.transactions import MAX_QUANTITY, MAX_RUPIAH
@@ -122,8 +123,10 @@ def plan(db, horizon, budget, method):
     items = [suggest(row, lots.get(row.id, []), today, horizon, estimates.get(row.id), method) for row in rows]
     items.sort(key=lambda r: (not r["need"], r["coverage"] is None, r["coverage"],
                               -r["active"], r["code"]))
+    prices = recent_prices(db)
     total = spent = 0
     for item in items:
+        compare_prices(item, prices.get(item["id"], {}))
         coverage = item["coverage"]
         item["coverage"] = float(coverage) if coverage is not None else None
         total += item["cost"] or 0
@@ -159,6 +162,7 @@ def restock(response: Response, method: Method = "rate", horizon: int = Query(7,
                and needle in (i["code"] + " " + i["name"]).casefold()]
     size = 20
     return dict(today=today, method=method, horizon=horizon, budget=budget, counts=counts,
+                suppliers=shopping_lists(items), saving=sum(i["saving"] for i in items),
                 estimated=total, spent=spent, unresolved=sum(bool(i["issue"]) for i in items),
                 remaining=None if budget is None else budget-spent, total=len(matches),
                 page=page, limit=size, items=matches[(page-1)*size:page*size])
