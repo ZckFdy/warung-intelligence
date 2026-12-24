@@ -5,10 +5,20 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import create_engine, make_url, text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.pool import NullPool
 
 router = APIRouter(tags=["Products"])
+
+
+BARCODE = r"^[A-Za-z0-9._/-]{1,64}$"
+
+
+def barcode_conflict(exc):
+    if getattr(getattr(exc.orig, "diag", None), "constraint_name", None) == "product_barcode_unique":
+        return JSONResponse(status_code=409, content={
+            "code": "DUPLICATE_BARCODE", "field": "barcode", "message": "Barcode sudah digunakan.",
+        })
 
 
 class ProductCreate(BaseModel):
@@ -16,6 +26,7 @@ class ProductCreate(BaseModel):
 
     code: str = Field(min_length=1)
     name: str = Field(min_length=1)
+    barcode: str | None = Field(None, pattern=BARCODE)
     category: str | None = None
     unit: str = Field(min_length=1)
     sale_price: int = Field(gt=0, le=2**63 - 1)
@@ -66,8 +77,8 @@ def create_product(product: ProductCreate):
             with database(url).begin() as connection:
                 # The unique index also covers simultaneous registrations.
                 product_id = connection.scalar(text("""
-                    INSERT INTO products (code, name, category, unit, sale_price, minimum_stock, pack_size, case_size)
-                    VALUES (:code, :name, :category, :unit, :sale_price, :minimum_stock, :pack_size, :case_size)
+                    INSERT INTO products (code, barcode, name, category, unit, sale_price, minimum_stock, pack_size, case_size)
+                    VALUES (:code, :barcode, :name, :category, :unit, :sale_price, :minimum_stock, :pack_size, :case_size)
                     ON CONFLICT (code) DO NOTHING RETURNING id
                 """), product.model_dump())
                 if product_id is None:
@@ -83,6 +94,10 @@ def create_product(product: ProductCreate):
                     **product.model_dump(), id=product_id,
                     quantity=balance.quantity, average_cost=int(balance.average_cost),
                 )
+        except IntegrityError as exc:
+            conflict = barcode_conflict(exc)
+            if conflict:
+                return conflict
         except SQLAlchemyError:
             # Leaving the transaction on an exception rolls back both writes.
             pass

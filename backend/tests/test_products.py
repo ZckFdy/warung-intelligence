@@ -15,6 +15,24 @@ endpoint = "/api/v1/products"
 product = dict(code=" Mi01 ", name="Mi instan", unit="bungkus", sale_price=3500, minimum_stock=7)
 
 
+def test_barcode_identity(empty_database, monkeypatch):
+    command.upgrade(Config(str(Path(__file__).resolve().parents[1] / "alembic.ini")), "head")
+    monkeypatch.setenv("DATABASE_URL", empty_database)
+    value = "0012345678905"
+    assert client.post(endpoint, json=dict(product, barcode=value)).status_code == 201
+    assert client.post(endpoint, json=dict(product, code="MI02", barcode=value)).status_code == 409
+    other = client.post(endpoint, json=dict(product, code=value)).json()["id"]
+    assert client.patch(f"{endpoint}/{other}", json={"barcode": value}).status_code == 409
+    assert client.patch(f"{endpoint}/1", json={"sale_price": 4000}).status_code == 200
+    result = client.get(endpoint, params={"barcode": value}).json()
+    assert result["total"] == 1 and result["items"][0]["code"] == "MI01"
+    assert result["items"][0]["barcode"] == value
+    assert client.get(endpoint, params={"barcode": value[1:]}).json()["total"] == 0
+    assert client.patch(f"{endpoint}/1", json={"barcode": "bad code"}).status_code == 422
+    assert client.patch(f"{endpoint}/1", json={"barcode": None}).status_code == 200
+    assert client.get(endpoint, params={"barcode": value}).json()["total"] == 0
+
+
 @pytest.mark.parametrize("code", ["MI01", " mi01 ", "\tMi01\n"])
 def test_normalization(code):
     assert ProductCreate(**{**product, "code": code}).code == "MI01"
@@ -37,7 +55,7 @@ def test_product_and_balance_are_atomic(empty_database, monkeypatch):
     response = client.post(endpoint, json=product)
     assert response.status_code == 201
     assert response.json() == {
-        **product, "pack_size": 0, "case_size": 0, "id": 1, "category": None, "code": "MI01", "quantity": 0, "average_cost": 0,
+        **product, "barcode": None, "pack_size": 0, "case_size": 0, "id": 1, "category": None, "code": "MI01", "quantity": 0, "average_cost": 0,
     }
     invalid = client.post(endpoint, json={**product, "name": "", "sale_price": -5000})
     assert invalid.status_code == 422
