@@ -1,0 +1,108 @@
+import hashlib
+import os
+import secrets
+from contextlib import contextmanager
+from threading import BoundedSemaphore
+from typing import Literal
+
+import psycopg
+from fastapi import APIRouter, HTTPException, Request, Response
+from pydantic import BaseModel, Field, SecretStr
+
+from app.accounts import derive
+
+router = APIRouter(prefix="/auth")
+COOKIE = "lismatrix_session"
+TTL = 8 * 3600
+capacity = BoundedSemaphore(2)
+
+
+class Login(BaseModel):
+    role: Literal["owner", "helper"]
+    password: SecretStr = Field(min_length=1, max_length=128)
+
+
+@contextmanager
+def connection():
+    try:
+        with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=3) as db:
+            yield db
+    except (KeyError, psycopg.Error):
+        raise HTTPException(503, "Layanan akun tidak tersedia.") from None
+
+
+def digest(token):
+    return hashlib.sha256(token.encode()).digest()
+
+
+def check_write(request):
+    # Cross-origin HTML forms cannot set this header. No cross-origin CORS grants.
+    if request.method != "GET" and request.headers.get("X-Lismatrix") != "1":
+        raise HTTPException(403, "Permintaan tidak diizinkan.")
+
+
+def authorize(request: Request, response: Response):
+    token = request.cookies.get(COOKIE)
+    if not token:
+        raise HTTPException(401, "Silakan masuk.")
+    with connection() as db:
+        row = db.execute("""
+            SELECT role FROM staff_sessions WHERE digest = %s AND expires_at > now()
+        """, (digest(token),)).fetchone()
+    if not row:
+        raise HTTPException(401, "Sesi berakhir.")
+    check_write(request)
+    role = row[0]
+    allowed = {("GET", "/api/v1/products"), ("POST", "/api/v1/sales"),
+               ("GET", "/api/v1/auth/session")}
+    if role != "owner" and (request.method, request.url.path) not in allowed:
+        raise HTTPException(403, "Hanya untuk pemilik.")
+    response.headers["Cache-Control"] = "no-store"
+    return role
+
+
+@router.post("/login")
+def login(data: Login, request: Request, response: Response):
+    check_write(request)
+    if not capacity.acquire(blocking=False):
+        raise HTTPException(429, "Coba lagi nanti.")
+    try:
+        with connection() as db:
+            row = db.execute("""
+                SELECT salt, password_hash, locked_until > now() FROM staff
+                WHERE role = %s FOR UPDATE
+            """, (data.role,)).fetchone()
+            if row and row[2]:
+                raise HTTPException(429, "Tunggu 5 menit sebelum mencoba lagi.")
+            candidate = derive(data.password.get_secret_value(), row[0] if row else bytes(16))
+            if not row or not secrets.compare_digest(candidate, row[1]):
+                db.execute("""
+                    UPDATE staff SET failures = mod(failures + 1, 5),
+                    locked_until = CASE WHEN failures >= 4 THEN now() + interval '5 minutes' END
+                    WHERE role = %s
+                """, (data.role,))
+                # Return normally so failed attempt counters commit.
+                response.status_code = 401
+                return {"detail": "Akun atau kata sandi salah."}
+            db.execute("UPDATE staff SET failures = 0, locked_until = NULL WHERE role = %s", (data.role,))
+            db.execute("DELETE FROM staff_sessions WHERE expires_at <= now() OR digest = %s",
+                       (digest(request.cookies.get(COOKIE, "")),))
+            token = secrets.token_urlsafe(32)
+            db.execute("INSERT INTO staff_sessions VALUES (%s, %s, now() + %s * interval '1 second')",
+                       (digest(token), data.role, TTL))
+    finally:
+        capacity.release()
+    response.set_cookie(COOKIE, token, httponly=True, samesite="strict", max_age=TTL,
+                        secure=request.url.scheme == "https", path="/api/v1")
+    response.headers["Cache-Control"] = "no-store"
+    return {"role": data.role}
+
+
+@router.post("/logout")
+def logout(request: Request, response: Response):
+    check_write(request)
+    with connection() as db:
+        db.execute("DELETE FROM staff_sessions WHERE digest = %s",
+                   (digest(request.cookies.get(COOKIE, "")),))
+    response.delete_cookie(COOKIE, path="/api/v1", httponly=True, samesite="strict")
+    return {"ok": True}

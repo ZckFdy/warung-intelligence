@@ -1,3 +1,4 @@
+import pytest
 from pathlib import Path
 
 import psycopg
@@ -7,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 
+pytestmark = pytest.mark.usefixtures("owner_api")
 client = TestClient(app)
 products = "/api/v1/products"
 suppliers = "/api/v1/suppliers"

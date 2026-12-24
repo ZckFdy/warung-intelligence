@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.products import ProductCreate
 
+pytestmark = pytest.mark.usefixtures("owner_api")
 client = TestClient(app)
 endpoint = "/api/v1/products"
 product = dict(code=" Mi01 ", name="Mi instan", unit="bungkus", sale_price=3500, minimum_stock=7)

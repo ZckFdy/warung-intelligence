@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 
+pytestmark = pytest.mark.usefixtures("owner_api")
 client = TestClient(app)
 url = "/api/v1/sales"
 line = dict(product_id=1, quantity=3, expected_price=3500)
