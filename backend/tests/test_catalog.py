@@ -41,6 +41,11 @@ def test_catalog(empty_database, monkeypatch):
         assert result["items"][0]["code"] == code
     page = client.get(products, params={"page": 2, "limit": 2}).json()
     assert page["total"] == 3 and len(page["items"]) == 1
+    subset = client.get(products, params={"ids": [1, 3], "status": "aman"}).json()
+    assert [item["id"] for item in subset["items"]] == [3]
+    assert client.post(products, json=dict(code="MI010", name="Mi", unit="pcs", sale_price=1000)).status_code == 201
+    exact = client.get(products, params={"q": " mi01 ", "limit": 1}).json()
+    assert exact["total"] == 2 and exact["items"][0]["code"] == "MI01"
 
 
 def test_offline_catalog(monkeypatch):
@@ -56,3 +61,4 @@ def test_invalid_filters_are_rejected_before_reading_database(monkeypatch):
         assert client.get(endpoint, params={"page": 0}).status_code == 422
         assert client.get(endpoint, params={"limit": 101}).status_code == 422
     assert client.get(products, params={"status": "unknown"}).status_code == 422
+    assert client.get(products, params={"ids": list(range(101))}).status_code == 422
