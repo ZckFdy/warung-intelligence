@@ -1,3 +1,4 @@
+import { Drawer, type DrawerState } from './Drawer'
 import { Credit, pendingCollection, pendingSupplier } from './Credit'
 import { apiFetch } from './shop'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -9,6 +10,7 @@ type Expense = { category: string; amount: number; note: string | null }
 type SavedExpense = Expense & { id: number; occurred_at: string }
 type Attempt = { key: string; data: Expense }
 type Report = {
+  drawer?: DrawerState
   current_supplier_reminders?: { overdue: number; today: number; upcoming: number }
   purchase_cash: number; new_payables: number; supplier_cash: number; supplier_transfer: number
   cash_sales: number; transfer_sales: number; credit_sales: number
@@ -173,6 +175,8 @@ export function Finance() {
     {!day ? <p>Pilih tanggal laporan.</p> : failed ? <p role="alert" className="paper">Laporan gagal dimuat. <button className="underline" onClick={() => setRevision(r => r + 1)}>Coba lagi</button></p>
       : !report ? <p>Memuat laporan…</p> : <>
         <Summary report={report}/>
+        {report.drawer && <Drawer key={report.date} drawer={report.drawer} day={report.date} today={jakartaDay()}
+          refresh={message => { setNotice(message); setRevision(r => r + 1) }}/>}
         {report.purchase_cash != null && <section className="paper mt-5 grid gap-3 text-sm sm:grid-cols-2">
           <div><h2 className="mb-2 font-bold">Barang masuk</h2>
             <p>Tunai termasuk uang muka {money(report.purchase_cash)}</p>
