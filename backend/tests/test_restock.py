@@ -110,6 +110,31 @@ def test_catalog_pagination_preserves_whole_budget(shop):
     assert read(q="SKU4999")["total"] == 1
 
 
+def test_forecast_drives_order_only_when_selected(shop):
+    uri, today = shop
+    pid = stock("DEMO")
+    assert read(method="auto")["counts"]["forecast"] == 0
+    for i in range(9):
+        sell(pid, 1, f"test{i}")
+    with psycopg.connect(uri) as db:
+        db.execute("UPDATE purchases SET occurred_at=occurred_at-interval '181 days'")
+        db.execute("""UPDATE sales SET occurred_at = (CAST(%s AS date) - 180 + id::int)::timestamp
+                      AT TIME ZONE 'Asia/Jakarta' WHERE id <= 7""", (today,))
+        db.execute("""UPDATE sales SET occurred_at = (CAST(%s AS date) - 1)::timestamp
+                      AT TIME ZONE 'Asia/Jakarta' WHERE id = 8""", (today,))
+    # Eight past receipts and one today. Only one completed-day unit in the past 28 days.
+    base = read(horizon=30)["items"][0]
+    assert base["target"] == 2 and base["applied"] is None
+    assert base["forecast"]["scores"][0]["units"] == 1.07
+    moving = read(horizon=7, method="moving")["items"][0]
+    assert moving["target"] == 1 and moving["buy"] == 0 and moving["applied"] == "Moving Average"
+    for method in ["forest", "linear", "auto"]:
+        data = read(horizon=30, method=method, budget=0)
+        assert data["spent"] == 0 and data["counts"]["forecast"] == 1
+    assert read(horizon=14, method="forest")["counts"]["forecast"] == 0
+    assert client.get("/api/v1/restock?method=bad").status_code == 422
+
+
 def test_zero_cost_and_limits(shop):
     assert read()["items"] == []
     pid = stock("FREE", 0)
