@@ -25,3 +25,13 @@ node_modules/
 dist/
 test-results/
 playwright-report/
+
+# Only publish the explicitly named simulation artifacts.
+/ml/data/*
+!/ml/data/synthetic_daily.csv
+/ml/reports/*
+!/ml/reports/synthetic_decisions.csv
+!/ml/reports/synthetic_features.csv
+!/ml/reports/synthetic_metrics.csv
+!/ml/reports/synthetic_predictions.csv
+!/ml/reports/synthetic_sales.svg

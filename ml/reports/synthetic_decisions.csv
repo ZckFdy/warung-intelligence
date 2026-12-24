@@ -1,0 +1,4 @@
+source,dataset_version,product_id,validation_winner,demo,weekly_test_mae,selected_test_mae
+synthetic,synthetic-v1,MI01,tree,weekly,2.4285714285714284,2.570918367346939
+synthetic,synthetic-v1,SU01,linear,linear,1.4285714285714286,1.355511404748382
+synthetic,synthetic-v1,TE01,linear,linear,2.2857142857142856,1.5867556641145915

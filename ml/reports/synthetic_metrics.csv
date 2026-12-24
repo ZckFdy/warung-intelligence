@@ -1,0 +1,16 @@
+source,dataset_version,product_id,split,model,train_days,scored_days,mae,rmse
+synthetic,synthetic-v1,MI01,validation,weekly,28,14,2.5,2.9640705601780613
+synthetic,synthetic-v1,MI01,validation,linear,28,14,1.9729469582390216,2.380082224560497
+synthetic,synthetic-v1,MI01,validation,tree,28,14,1.8214285714285714,2.14480731365277
+synthetic,synthetic-v1,MI01,test,weekly,42,14,2.4285714285714284,3.0472470011002204
+synthetic,synthetic-v1,MI01,test,tree,42,14,2.570918367346939,3.03873019456076
+synthetic,synthetic-v1,SU01,validation,weekly,27,14,1.5,2.0873770280289223
+synthetic,synthetic-v1,SU01,validation,linear,27,14,1.1183263802871313,1.3115381611629122
+synthetic,synthetic-v1,SU01,validation,tree,27,14,1.471938775510204,1.8091573429486971
+synthetic,synthetic-v1,SU01,test,weekly,41,14,1.4285714285714286,1.7728105208558367
+synthetic,synthetic-v1,SU01,test,linear,41,14,1.355511404748382,1.5799989562460144
+synthetic,synthetic-v1,TE01,validation,weekly,24,14,2.0,2.449489742783178
+synthetic,synthetic-v1,TE01,validation,linear,24,14,1.5717565610956343,1.8429172911933014
+synthetic,synthetic-v1,TE01,validation,tree,24,14,2.333333333333333,2.7772221666555525
+synthetic,synthetic-v1,TE01,test,weekly,38,14,2.2857142857142856,2.5071326821120348
+synthetic,synthetic-v1,TE01,test,linear,38,14,1.5867556641145915,1.8174005102476574
