@@ -95,11 +95,17 @@ def build_report(db, day):
         GROUP BY s.id ORDER BY s.occurred_at DESC, s.id DESC
     """), dict(bounds)).mappings()]
     refunds = [dict(row) for row in db.execute(text("""
-        SELECT s.id, s.number, r.kind, r.reason, r.occurred_at, s.total, s.transfer, s.credit,
+        SELECT s.id, s.number, r.request_id, r.kind, r.reason, r.occurred_at, s.total, s.transfer, s.credit,
                s.total-s.transfer-s.credit AS cash, sum(i.cogs) AS cogs
         FROM reversals r JOIN sales s ON s.id=r.sale_id JOIN sale_items i ON i.sale_id=s.id
         WHERE r.occurred_at >= :start_at AND r.occurred_at < :end_at
-        GROUP BY r.request_id, s.id ORDER BY r.occurred_at DESC
+        GROUP BY r.request_id, s.id
+        UNION ALL
+        SELECT s.id,s.number,r.request_id,'partial',r.reason,r.occurred_at,r.amount,r.amount-r.cash,
+               0,r.cash,r.cogs
+        FROM partial_returns r JOIN sales s ON s.id=r.sale_id
+        WHERE r.occurred_at >= :start_at AND r.occurred_at < :end_at
+        ORDER BY occurred_at DESC
     """), dict(bounds)).mappings()]
     activity = [dict(row) for row in db.execute(text("""
         SELECT staff_role, action, reference, occurred_at FROM staff_activity
@@ -107,7 +113,8 @@ def build_report(db, day):
         UNION ALL
         SELECT q.staff_role, q.operation, coalesce(s.number,p.number,original.number, '#' || q.id), q.created_at
         FROM requests q LEFT JOIN sales s ON s.request_id=q.id LEFT JOIN purchases p ON p.request_id=q.id
-        LEFT JOIN reversals r ON r.request_id=q.id LEFT JOIN sales original ON original.id=r.sale_id
+        LEFT JOIN reversals r ON r.request_id=q.id LEFT JOIN partial_returns pr ON pr.request_id=q.id
+        LEFT JOIN sales original ON original.id=coalesce(r.sale_id,pr.sale_id)
         WHERE q.staff_role IS NOT NULL AND q.created_at >= :start_at AND q.created_at < :end_at
         ORDER BY occurred_at DESC
     """), dict(bounds)).mappings()]

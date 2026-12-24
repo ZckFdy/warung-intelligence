@@ -81,5 +81,7 @@ def test_opening(owner_api, empty_database, monkeypatch):
     import psycopg
     with psycopg.connect(empty_database) as db:
         assert db.execute("SELECT sum(quantity*unit_cost) FROM sale_items").fetchone()[0] == 7500
+        db.execute("UPDATE opening_stock SET occurred_at=now()-interval '8 days'")
         for table in ("purchases", "expenses", "stock_counts"):
             assert db.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 0
+    assert client.get("/api/v1/restock").json()["items"][0]["days"] == 9

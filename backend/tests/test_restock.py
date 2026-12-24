@@ -127,6 +127,8 @@ def test_forecast_drives_order_only_when_selected(shop):
     assert base["target"] == 2 and base["applied"] is None
     assert base["forecast"]["scores"][0]["units"] == 1.07
     moving = read(horizon=7, method="moving")["items"][0]
+    assert read(horizon=7, group="forecast")["total"] == 1
+    assert read(horizon=14, group="forecast")["total"] == 0
     assert moving["target"] == 1 and moving["buy"] == 0 and moving["applied"] == "Moving Average"
     for method in ["forest", "linear", "auto"]:
         data = read(horizon=30, method=method, budget=0)

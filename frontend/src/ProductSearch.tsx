@@ -51,7 +51,7 @@ export function useProductSearch(reload: number) {
       } catch {
         if (!controller.signal.aborted) setFailed(true)
       }
-    }, query && !exact ? 250 : 0)
+    }, query && !exact ? 150 : 0)
     return () => { clearTimeout(timer); controller.abort() }
   }, [query, page, reload, exact])
   return { exact, query, setQuery, page, setPage, result, failed }

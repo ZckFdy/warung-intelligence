@@ -2,7 +2,7 @@ import os
 from contextlib import contextmanager
 from typing import Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.transactions import owner_event
@@ -98,10 +98,10 @@ def create_supplier(supplier: SupplierCreate):
         return unavailable()
 
 
-def listing(query, params, page, limit, *, rank_code=False):
+def listing(query, params, page, limit, *, rank_code=False, pool=None):
     # Only internal SQL templates are interpolated. User input stays in bind parameters.
     try:
-        with catalog_connection() as db:
+        with (pool.begin() if pool is not None else catalog_connection()) as db:
             total = db.scalar(text(f"SELECT count(*) FROM ({query}) AS matches"), params)
             order = "id DESC"
             if rank_code and params["q"]:
@@ -115,7 +115,7 @@ def listing(query, params, page, limit, *, rank_code=False):
 
 
 @router.get("/products", tags=["Products"])
-def products(q: str = Query("", pattern=r"^[^\x00]*$"),
+def products(request: Request, q: str = Query("", pattern=r"^[^\x00]*$"),
              barcode: str | None = Query(None, pattern=BARCODE),
              expiry: Literal["expired", "soon"] | None = None,
              ids: list[int] | None = Query(None, max_length=100),
@@ -131,14 +131,14 @@ def products(q: str = Query("", pattern=r"^[^\x00]*$"),
                         WHEN b.quantity <= p.minimum_stock THEN 'menipis'
                         ELSE 'aman' END AS status
             FROM products p JOIN stock_balances b ON b.product_id = p.id
-            LEFT JOIN (
-                SELECT product_id, sum(warehouse) AS warehouse,
+            LEFT JOIN LATERAL (
+                SELECT sum(warehouse) AS warehouse,
                        sum(shelf) FILTER (WHERE expires_on IS NULL OR expires_on > today) AS available,
                        sum(shelf + warehouse) FILTER (WHERE expires_on <= today) AS expired,
                        sum(shelf + warehouse) FILTER (WHERE expires_on BETWEEN today + 1 AND today + 30) AS soon
                 FROM stock_lots CROSS JOIN (SELECT (now() AT TIME ZONE 'Asia/Jakarta')::date AS today) d
-                WHERE shelf > 0 OR warehouse > 0 GROUP BY product_id
-            ) l ON l.product_id = p.id
+                WHERE product_id=p.id AND (shelf > 0 OR warehouse > 0)
+            ) l ON true
             WHERE (strpos(lower(p.name), lower(:q)) > 0
                OR strpos(lower(p.code), lower(:q)) > 0 OR p.barcode = :q)
         ) AS catalog
@@ -156,7 +156,7 @@ def products(q: str = Query("", pattern=r"^[^\x00]*$"),
     if ids:
         query += " AND id = ANY(CAST(:ids AS bigint[]))"
         params["ids"] = ids
-    return listing(query, params, page, limit, rank_code=True)
+    return listing(query, params, page, limit, rank_code=True, pool=getattr(request.state, "read_pool", None))
 
 
 @router.get("/suppliers", tags=["Suppliers"])

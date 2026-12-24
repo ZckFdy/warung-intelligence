@@ -40,6 +40,9 @@ def overview(db, day, period, today):
             FROM reversals r JOIN sale_items i ON i.sale_id=r.sale_id
             WHERE r.occurred_at >= :first AND r.occurred_at < :stop
             UNION ALL
+            SELECT occurred_at,-amount,-cogs,0,0,NULL FROM partial_returns
+            WHERE occurred_at >= :first AND occurred_at < :stop
+            UNION ALL
             SELECT occurred_at, 0, 0, amount, 0, NULL FROM expenses
             WHERE occurred_at >= :first AND occurred_at < :stop
             UNION ALL
@@ -58,10 +61,12 @@ def overview(db, day, period, today):
 
     products = db.execute(text("""
         WITH sold AS (
-            SELECT i.product_id, count(DISTINCT s.id) AS receipts, sum(i.quantity) AS qty,
-                   sum(i.subtotal) AS revenue
+            SELECT i.product_id, count(DISTINCT s.id) AS receipts, sum(i.quantity-coalesce(t.qty,0)) AS qty,
+                   sum(i.subtotal-coalesce(t.amount,0)) AS revenue
             FROM sales s JOIN sale_items i ON i.sale_id=s.id
-            WHERE s.occurred_at >= :start AND s.occurred_at < :stop
+            LEFT JOIN (SELECT sale_id,product_id,sum(quantity) qty,sum(amount) amount FROM partial_returns
+                       WHERE occurred_at < :stop GROUP BY 1,2) t ON t.sale_id=s.id AND t.product_id=i.product_id
+            WHERE s.occurred_at >= :start AND s.occurred_at < :stop AND i.quantity>coalesce(t.qty,0)
               AND NOT EXISTS (SELECT FROM reversals WHERE sale_id=s.id AND occurred_at < :stop) GROUP BY i.product_id
         ), ranked AS (
             SELECT p.id, p.name, p.code, p.unit, coalesce(s.receipts,0) AS receipts,

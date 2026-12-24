@@ -6,6 +6,7 @@ from threading import BoundedSemaphore
 from typing import Literal
 
 import psycopg
+from sqlalchemy.exc import SQLAlchemyError
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field, SecretStr
 
@@ -24,13 +25,21 @@ class Login(BaseModel):
 
 
 @contextmanager
-def connection():
+def connection(pool=None):
     try:
+        # Authentication reads can reuse a socket, but never a prior session decision.
+        if pool is not None:
+            with pool.begin() as conn:
+                db = conn.connection.driver_connection
+                if db.execute("SELECT practice FROM store_mode WHERE singleton").fetchone() != (PRACTICE,):
+                    raise HTTPException(503, "Mode database tidak sesuai.")
+                yield db
+            return
         with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=3) as db:
             if db.execute("SELECT practice FROM store_mode WHERE singleton").fetchone() != (PRACTICE,):
                 raise HTTPException(503, "Mode database tidak sesuai.")
             yield db
-    except (KeyError, psycopg.Error):
+    except (KeyError, psycopg.Error, SQLAlchemyError):
         raise HTTPException(503, "Layanan akun tidak tersedia.") from None
 
 
@@ -50,7 +59,7 @@ def authorize(request: Request, response: Response):
     token = request.cookies.get(COOKIE)
     if not token:
         raise HTTPException(401, "Silakan masuk.")
-    with connection() as db:
+    with connection(getattr(request.state, "read_pool", None)) as db:
         row = db.execute("""
             SELECT role FROM staff_sessions WHERE digest = %s AND expires_at > now()
         """, (digest(token),)).fetchone()

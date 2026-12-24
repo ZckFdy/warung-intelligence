@@ -50,7 +50,11 @@ def receipt(db, sale_id):
     """), {"id": sale_id})
     reversal = db.execute(text("SELECT kind, reason, occurred_at FROM reversals WHERE sale_id=:id"),
                           {"id": sale_id}).mappings().first()
-    return {**header, **({"reversal": dict(reversal)} if reversal else {}), "items": [dict(row) for row in items.mappings()]}
+    partials = db.execute(text("""
+        SELECT product_id, quantity, amount, cash, reason, occurred_at FROM partial_returns
+        WHERE sale_id=:id ORDER BY occurred_at,request_id
+    """), {"id": sale_id}).mappings().all()
+    return {**header, **({"partials": [dict(r) for r in partials]} if partials else {}), **({"reversal": dict(reversal)} if reversal else {}), "items": [dict(row) for row in items.mappings()]}
 
 
 def register(db, key, sale, role="owner"):

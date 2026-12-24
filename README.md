@@ -4,13 +4,22 @@ An Indonesian retail app for a family shop. Track shelf and warehouse stock, sel
 
 Sign in as Pemilik after [account setup](#local-accounts). The [local dashboard](http://127.0.0.1:5173/) reads the training database. The [practice dashboard](http://127.0.0.1:5173/#simulasi) uses separate synthetic scenarios and a December 31 stock snapshot.
 
+## H25 mobile checkout and partial returns
+
+Back up both databases, upgrade each to Alembic revision `0015_partial`, apply [grant_partial.sql](backend/grant_partial.sql) as the table owner after all earlier grants, and restart the APIs. API workers reuse a bounded pool of connections for session checks and product searches. Permissions and stock are read again on every request.
+
+* On small screens, add a product and use **Lihat keranjang** when the basket is below the screen. Choose a common amount or enter the actual cash received. The scanner reuses its image buffer and offers a light switch when the camera supports it.
+* In **Status sistem / Uji printer thermal**, choose 58 or 80 mm in the preview. Check the printed edges using the Android printer app. The example never records a sale. Browser tests simulate a barcode camera and print handoff. A physical Bluetooth printer still needs a device test.
+* For a paid receipt without credit, select **Keuangan / Penjualan**, open the receipt and select **Retur sebagian**. Return one product per submission at the recorded price. Money is returned manually, cash first up to the original net cash amount, then transfer. Inspect the original lots in the warehouse before restocking. Subsequent returns can only cover remaining units. Full voids and whole-receipt returns are blocked after a partial return. The owner-only reversals endpoint accepts kind `partial`, sale_id, product_id, quantity, reason and previous (number of partial returns already on that receipt). Reuse the same idempotency key for a retry.
+* Open **Rencana belanja**, select 7 or 30 days and a forecast method, then calculate and filter by **Ada prediksi ML**. Expand a product to compare validation errors. History starts at the earlier of opening stock and first purchase. Recorded demand excludes returned units. The forecast requires 180 complete days with at least seven distinct selling days in the first 90. Products without sufficient history use the sales-rate rule. Synthetic evaluation is not evidence of accuracy at the shop.
+
 ## H24 full receipt corrections, account history and daily backups
 
 Install the updated backend requirements. For an existing H23 shop, initialize the encryption key once, take a backup of each database, then upgrade both databases to `0014_reversals`. Apply [grant_reversals.sql](backend/grant_reversals.sql) after all earlier grants and restart both API processes.
 
 ### Correct a sale
 
-As owner, open **Keuangan**, select the original sale date, choose the receipt, then expand **Retur atau batalkan struk**. Check the entire receipt, enter the reason and confirm once. A return puts all units in their original lots in the warehouse for inspection. Move sound items to the shelf or record damaged units through stock counts. A void restores the shelf when goods never left. Only full receipts with complete lot allocations and no credit repayments qualify.
+As owner, open **Keuangan**, select the original sale date, choose the receipt, then expand **Retur atau batalkan struk**. Check the entire receipt, enter the reason and confirm once. A return puts all units in their original lots in the warehouse for inspection. Move sound items to the shelf or record damaged units through stock counts. A void restores the shelf when goods never left. Full corrections require complete lot allocations, no prior partial return and no credit repayments.
 
 The original receipt stays in sales. The correction reduces revenue and historical cost of goods sold on the correction date in Jakarta. The cash component counts as a drawer outflow. Check any previous closing count again. Return the cash and transfer portions manually once. No bank transfer is initiated. Any unpaid credit is released. Restock demand excludes reversed sales. Receipt counts include original receipts.
 
@@ -118,7 +127,7 @@ Assumptions include six packs for wholesale pricing, 80% cash probability, trans
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**Local demo · H24** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
+**Local demo · H25** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
 
 [Three-minute walkthrough and verification results](docs/demo.md) · [Synthetic forecasting experiment](ml/README.md)
 

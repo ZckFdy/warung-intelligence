@@ -1,6 +1,6 @@
 import { packages } from './units'
 import { apiFetch } from './shop'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Banknote, CheckCircle2, Minus, Plus, RefreshCw, ShoppingBasket, Trash2 } from 'lucide-react'
 import { money } from './shop'
 import { SaleProof, type SaleReceipt } from './SaleProof'
@@ -29,6 +29,16 @@ export function Cashier({ role }: { role: string }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [receipt, setReceipt] = useState<SaleReceipt>()
+  const basket = useRef<HTMLFormElement>(null)
+  const [shortcut, setShortcut] = useState(false)
+  useEffect(() => {
+    if (!basket.current || !cart.length || receipt) return
+    const observer = new IntersectionObserver(([entry]) => {
+      setShortcut(entry.boundingClientRect.top > 0 && !entry.isIntersecting)
+    }, { rootMargin: '0px 0px -125px' })
+    observer.observe(basket.current)
+    return () => observer.disconnect()
+  }, [cart.length, receipt])
   const locked = busy || !!pending
 
   useEffect(() => {
@@ -151,7 +161,13 @@ export function Cashier({ role }: { role: string }) {
           Tidak ada stok rak yang siap dijual pada halaman ini. {role === 'owner' && <a className="font-bold underline" href="#barang-masuk">Catat barang masuk</a>}
         </p>}
       </section>
-      <form className="paper" onSubmit={pay}>
+      {shortcut && !!cart.length && <div className="fixed inset-x-0 bottom-0 z-10 border-t border-neutral-200 bg-white p-3 pb-[max(12px,env(safe-area-inset-bottom))] md:hidden">
+        <button type="button" className="primary w-full !justify-between" onClick={() => basket.current?.scrollIntoView({ block: 'start' })}>
+          <span className="flex items-center gap-2"><ShoppingBasket size={19}/>Lihat keranjang ({cart.length})</span>
+          <span>{money(total)}</span>
+        </button>
+      </div>}
+      <form ref={basket} className="paper scroll-mt-3" onSubmit={pay}>
         <h2 className="flex items-center gap-2 text-lg font-bold"><ShoppingBasket size={21}/>Keranjang</h2>
         {checkFailed && <p role="alert">Stok keranjang belum terverifikasi. Tekan Perbarui stok.</p>}
         {!cart.length && <p className="my-6 text-sm text-slate-600">Pilih barang untuk memulai transaksi.</p>}
@@ -188,11 +204,16 @@ export function Cashier({ role }: { role: string }) {
             </div>
           })}
           <div className="my-4 flex justify-between rounded-xl bg-blush p-4 text-lg font-bold">Total<span>{money(total)}</span></div>
-          <label>Uang tunai (Rp)<input type="number" min="0" max="9007199254740991" placeholder="0"
+          <label>Uang tunai (Rp)<input type="number" inputMode="numeric" min="0" max="9007199254740991" placeholder="0"
             value={cash} onChange={e => { setCash(e.target.value); setError('') }}/></label>
           <button type="button" className="mt-2 text-brand" disabled={!total} onClick={() => setCash(String(Math.max(0, total - Number(transfer))))}>Uang pas</button>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {[10000,20000,50000,100000].filter(n => total > Number(transfer) && n >= total-Number(transfer)).slice(0,3).map(n =>
+              <button type="button" className="rounded-xl bg-blush px-3 text-brand" key={n} aria-label={'Tunai ' + money(n)}
+                onClick={() => { setCash(String(n)); setError('') }}>{money(n)}</button>)}
+          </div>
           <label className="mt-4">Transfer diterima (Rp)
-            <input type="number" min="0" max={total} placeholder="0" value={transfer}
+            <input type="number" inputMode="numeric" min="0" max={total} placeholder="0" value={transfer}
               onChange={e => { setTransfer(e.target.value); setError('') }}/>
           </label>
           <button type="button" className="mt-2 text-brand" disabled={!total}

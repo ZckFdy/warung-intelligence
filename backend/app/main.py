@@ -1,4 +1,6 @@
 import os
+from contextlib import asynccontextmanager
+from sqlalchemy import create_engine, make_url
 from pathlib import Path
 
 import psycopg
@@ -22,7 +24,22 @@ from app.sales import router as sales_router
 from app.finance import router as finance_router
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
-app = FastAPI(title="Lismatrix")
+
+
+@asynccontextmanager
+async def lifespan(app):
+    url = os.getenv("DATABASE_URL")
+    engine = create_engine(make_url(url).set(drivername="postgresql+psycopg"),
+                           pool_size=4, max_overflow=4, pool_pre_ping=True, pool_timeout=3,
+                           connect_args={"connect_timeout": 3}) if url else None
+    try:
+        yield {"read_pool": engine}
+    finally:
+        if engine is not None:
+            engine.dispose()
+
+
+app = FastAPI(title="Lismatrix", lifespan=lifespan)
 app.include_router(auth_router, prefix="/api/v1")
 for protected in (router, catalog_router, purchase_router, sales_router, finance_router, locations_router, credit_router, counts_router, dashboard_router, restock_router, excel_router, reversal_router):
     app.include_router(protected, prefix="/api/v1", dependencies=[Depends(authorize)])

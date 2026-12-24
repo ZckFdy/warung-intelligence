@@ -80,9 +80,11 @@ def forecasts(db, today, rows, horizon):
     if not history:
         return {}
     for sale in db.execute(text("""
-        SELECT i.product_id, s.occurred_at::date AS day, sum(i.quantity) AS units
+        SELECT i.product_id, s.occurred_at::date AS day, sum(i.quantity-coalesce(t.qty,0)) AS units
         FROM sale_items i JOIN sales s ON s.id = i.sale_id
-        WHERE NOT EXISTS (SELECT FROM reversals WHERE sale_id=s.id)
+        LEFT JOIN (SELECT sale_id, product_id, sum(quantity) qty FROM partial_returns GROUP BY 1,2) t
+          ON t.sale_id=s.id AND t.product_id=i.product_id
+        WHERE i.quantity>coalesce(t.qty,0) AND NOT EXISTS (SELECT FROM reversals WHERE sale_id=s.id)
           AND s.occurred_at >= :start AND s.occurred_at < :today GROUP BY 1, 2
     """), {"start": start, "today": today}):
         if sale.product_id in history:
@@ -105,9 +107,11 @@ def plan(db, horizon, budget, method):
         lots.setdefault(lot.product_id, []).append(lot)
     rows = db.execute(text("""
         WITH sales_window AS (
-            SELECT i.product_id, sum(i.quantity) AS sold, count(DISTINCT s.occurred_at::date) AS active
+            SELECT i.product_id, sum(i.quantity-coalesce(t.qty,0)) AS sold, count(DISTINCT s.occurred_at::date) AS active
             FROM sale_items i JOIN sales s ON s.id=i.sale_id
-            WHERE NOT EXISTS (SELECT FROM reversals WHERE sale_id=s.id)
+            LEFT JOIN (SELECT sale_id, product_id, sum(quantity) qty FROM partial_returns GROUP BY 1,2) t
+              ON t.sale_id=s.id AND t.product_id=i.product_id
+            WHERE i.quantity>coalesce(t.qty,0) AND NOT EXISTS (SELECT FROM reversals WHERE sale_id=s.id)
               AND s.occurred_at >= :start AND s.occurred_at < current_date+1 GROUP BY i.product_id
         ), history AS (
             SELECT DISTINCT ON (i.product_id) i.product_id, i.unit AS pack_unit, i.factor, i.unit_cost,
@@ -116,9 +120,11 @@ def plan(db, horizon, budget, method):
             ORDER BY i.product_id, p.occurred_at DESC, p.id DESC
         )
         SELECT p.id, p.name, p.code, p.unit, p.minimum_stock, coalesce(s.sold,0) AS sold,
-               coalesce(s.active,0) AS active, h.pack_unit, h.factor, h.unit_cost, h.first_day
+               coalesce(s.active,0) AS active, h.pack_unit, h.factor, h.unit_cost,
+               least(h.first_day, o.occurred_at::date) AS first_day
         FROM products p LEFT JOIN sales_window s ON s.product_id=p.id
         LEFT JOIN history h ON h.product_id=p.id
+        LEFT JOIN opening_stock o ON o.product_id=p.id
     """), {"start": today - timedelta(days=WINDOW-1)})
     rows = rows.all()
     estimates = forecasts(db, today, rows, horizon)
@@ -144,7 +150,7 @@ def plan(db, horizon, budget, method):
 @router.get("/restock")
 def restock(response: Response, method: Method = "rate", horizon: int = Query(7, ge=1, le=90),
             budget: int | None = Query(None, ge=0, le=MAX_RUPIAH),
-            group: Literal["all", "needed", "buy", "fast", "slow", "dead", "unknown"] = "all",
+            group: Literal["all", "needed", "buy", "forecast", "fast", "slow", "dead", "unknown"] = "all",
             q: str = Query("", max_length=100), page: int = Query(1, ge=1, le=1000000)):
     response.headers["Cache-Control"] = "no-store"
     try:
@@ -160,7 +166,7 @@ def restock(response: Response, method: Method = "rate", horizon: int = Query(7,
                   buy=sum(i["buy"] > 0 for i in items))
     needle = q.strip().casefold()
     matches = [i for i in items if (group in ("all", i["speed"]) or
-               (group == "needed" and i["need"]) or (group == "buy" and i["buy"]))
+               (group == "forecast" and i["forecast"] is not None) or (group == "needed" and i["need"]) or (group == "buy" and i["buy"]))
                and needle in (i["code"] + " " + i["name"]).casefold()]
     size = 20
     return dict(today=today, method=method, horizon=horizon, budget=budget, counts=counts,

@@ -35,12 +35,20 @@ function receiptText(sale: SaleReceipt, width: number) {
   }
   amount('Kembalian', sale.change_due)
   line(divider)
+  if (sale.partials?.length) {
+    for (const r of sale.partials) {
+      line('Retur ' + r.quantity + ' x ' + sale.items.find(i => i.product_id === r.product_id)?.name)
+      amount('Dikembalikan', r.amount)
+    }
+    amount('Sisa penjualan', sale.total - sale.partials.reduce((n,r) => n+r.amount,0))
+    line(divider)
+  }
   line('Terima kasih')
   return lines.join('\n')
 }
 
 export function ReceiptActions({ sale }: { sale: SaleReceipt }) {
-  const [width, setWidth] = useState(32)
+  const [width, setWidth] = useState(() => localStorage.getItem('lismatrix.paper') === '48' ? 48 : 32)
   const [notice, setNotice] = useState('')
   const [preview, setPreview] = useState(false)
   const text = receiptText(sale, width)
@@ -86,7 +94,7 @@ export function ReceiptActions({ sale }: { sale: SaleReceipt }) {
     <details onToggle={e => setPreview(e.currentTarget.open)}>
       <summary className="cursor-pointer text-sm font-bold">Pratinjau dan ukuran kertas</summary>
       <label className="my-3">Lebar struk
-        <select value={width} onChange={e => setWidth(Number(e.target.value))}>
+        <select value={width} onChange={e => { setWidth(Number(e.target.value)); localStorage.setItem('lismatrix.paper', e.target.value) }}>
           <option value="32">58 mm · 32 karakter</option>
           <option value="48">80 mm · 48 karakter</option>
         </select>
