@@ -1,6 +1,14 @@
 # Lismatrix
 
-The [local dashboard](http://127.0.0.1:5173/) uses a bundled synthetic summary. Sign in as Pemilik after [account setup](#local-accounts). Select a month or tap a bar to compare revenue and cost of goods sold. Stock is a December 31 snapshot. Other screens use the local API and do not update this practice dashboard.
+Sign in as Pemilik after [account setup](#local-accounts). The [local dashboard](http://127.0.0.1:5173/) reads the training database. The [practice dashboard](http://127.0.0.1:5173/#simulasi) uses separate synthetic scenarios and a December 31 stock snapshot.
+
+## H18 owner dashboard
+
+Choose a date and daily, weekly or monthly grouping. The selected calendar period is compared with the previous period in Jakarta time. Weeks start on Monday. The current period runs through today and the preceding period is complete. Tap any of the seven chart groups for exact amounts. Reload after entering transactions. The owner endpoint is `GET /api/v1/dashboard?period=day&anchor=2026-12-01` with optional anchor and period (day, week, month). No migration beyond H17 is needed.
+
+Operating result deducts historical line costs, operating expenses and inventory losses from revenue. Products are ranked by receipt count, then revenue. The slow list includes currently stocked products with no sales in the period. Each list shows up to five products.
+
+Debt, receivables, shelf and warehouse stock reflect the current snapshot regardless of the period. The minimum stock indicator excludes expired units. The expiry list includes expired stock and batches expiring within 30 days.
 
 [Mobile retail roadmap](docs/lismatrix.md) · [Simulation generator](simulation/generate.py)
 
@@ -21,7 +29,7 @@ Assumptions include six packs for wholesale pricing, 80% cash probability, trans
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**Local demo · H17** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
+**Local demo · H18** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
 
 [Three-minute walkthrough and verification results](docs/demo.md) · [Synthetic forecasting experiment](ml/README.md)
 
@@ -85,7 +93,7 @@ Upgrade to revision `0005_auth` and run [grant_auth.sql](backend/grant_auth.sql)
 - **Pendamping** can view selling prices and availability in Kasir, submit sales and check Status sistem. Financial reports, receiving, catalog administration, historical receipts and costs are restricted to the owner.
 - Sessions use an HttpOnly SameSite Strict cookie lasting eight hours. Five consecutive failed passwords lock that role for five minutes. Use Keluar on shared devices and close the browser after resolving pending transactions.
 - API clients must retain cookies and send `X-Lismatrix: 1` with writes, including POST to `/api/v1/auth/login` (JSON fields `role` and `password`) and `/api/v1/auth/logout`. GET `/api/v1/auth/session` returns the role. Health is public. The examples below assume an authenticated owner.
-- This is a two-account local demo. The dashboard summary is bundled synthetic data. Browser storage can retain pending operations. Use separate browser profiles on shared machines. No individual employee audit trail or remote deployment is provided.
+- This is a two-account local demo. Only the separate simulation uses bundled synthetic data. Browser storage can retain pending operations. Use separate browser profiles on shared machines. No individual employee audit trail or remote deployment is provided.
 
 ## Catalog API
 

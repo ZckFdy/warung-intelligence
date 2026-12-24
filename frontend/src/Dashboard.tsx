@@ -25,7 +25,7 @@ export function Dashboard() {
   const available = (5000 - low) / 50
   return <main className="dashboard">
       <header>
-        <div><small>SIMULASI · 2026</small><h1>Dashboard</h1></div>
+        <div><a className="text-brand font-bold underline" href="#dashboard">Kembali ke data toko</a><br/><small>SIMULASI · 2026</small><h1>Dashboard</h1></div>
         <select aria-label="Skenario" value={Number(volume)} onChange={e => setVolume(e.target.value === '1')}>
           <option value="0">Reguler · 30 struk/hari</option><option value="1">Uji beban · 100.000 struk</option>
         </select>
