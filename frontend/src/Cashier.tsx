@@ -1,10 +1,10 @@
 import { apiFetch } from './shop'
 import { useEffect, useState, type FormEvent } from 'react'
-import { Banknote, CheckCircle2, Minus, Plus, RefreshCw, Search, ShoppingBasket, Trash2 } from 'lucide-react'
-import { money, options } from './shop'
+import { Banknote, CheckCircle2, Minus, Plus, RefreshCw, ShoppingBasket, Trash2 } from 'lucide-react'
+import { money } from './shop'
 import { SaleProof, type SaleReceipt } from './SaleProof'
 
-type Product = { id: number; name: string; code: string; unit: string; quantity: number; sale_price: number }
+import { byId, ProductSearch, useProductSearch, type Product } from './ProductSearch'
 type Row = { product: Product; count: number }
 type Pending = { key: string; cart: Row[]; cash: string }
 
@@ -13,32 +13,47 @@ export function Cashier({ role }: { role: string }) {
   const [pending, setPending] = useState<Pending | null>(() => JSON.parse(sessionStorage.getItem(storageKey) || 'null'))
   const [cart, setCart] = useState<Row[]>(pending?.cart || [])
   const [cash, setCash] = useState(pending?.cash || '')
-  const [products, setProducts] = useState<Product[]>()
-  const [query, setQuery] = useState('')
   const [reload, setReload] = useState(0)
-  const [failed, setFailed] = useState(false)
+  const search = useProductSearch(reload)
+  const matches = search.result?.items
+  const [checked, setChecked] = useState<Product[]>([])
+  const [checking, setChecking] = useState(false)
+  const [checkFailed, setCheckFailed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [receipt, setReceipt] = useState<SaleReceipt>()
   const locked = busy || !!pending
 
   useEffect(() => {
-    let active = true
-    setFailed(false)
-    setProducts(undefined)
-    options<Product>('products').then(data => {
-      if (active) setProducts(data)
-    }).catch(() => { if (active) setFailed(true) })
-    return () => { active = false }
+    const controller = new AbortController()
+    const ids = cart.map(row => row.product.id)
+    setCheckFailed(false)
+    setChecking(!!ids.length)
+    byId(ids, controller.signal).then(data => {
+      if (controller.signal.aborted) return
+      setChecked(data)
+      setCheckFailed(ids.some(id => !data.some(p => p.id === id)))
+    }).catch(() => {
+      if (!controller.signal.aborted) setCheckFailed(true)
+    }).finally(() => {
+      if (!controller.signal.aborted) setChecking(false)
+    })
+    return () => controller.abort()
+    // Only recheck the cart on explicit refresh or a checkout conflict.
   }, [reload])
 
-  const matches = products?.filter(p => (p.code + ' ' + p.name).toLowerCase().includes(query.trim().toLowerCase()))
-  const available = (product: Product) => products?.find(p => p.id === product.id) ?? product
+  const available = (product: Product) => matches?.find(p => p.id === product.id)
+    ?? checked.find(p => p.id === product.id) ?? product
+  useEffect(() => {
+    if (!matches) return
+    setChecked(previous => cart.map(({ product }) => matches.find(p => p.id === product.id)
+      ?? previous.find(p => p.id === product.id) ?? product))
+  }, [matches])
   const total = cart.reduce((sum, row) => sum + row.product.sale_price * row.count, 0)
   const change = Number(cash) - total
   const invalid = cart.some(({ product, count }) => count < 1 || count > available(product).quantity
     || product.sale_price !== available(product).sale_price)
-  const canPay = products && cart.length && !invalid && Number.isSafeInteger(Number(cash)) && change >= 0
+  const canPay = !checking && !checkFailed && cart.length && !invalid && Number.isSafeInteger(Number(cash)) && change >= 0
 
   function update(product: Product, count: number) {
     setError('')
@@ -90,7 +105,7 @@ export function Cashier({ role }: { role: string }) {
     <p role="status" className="mb-4 flex gap-2 font-bold text-emerald-800"><CheckCircle2/>Pembayaran berhasil</p>
     <SaleProof receipt={receipt}/>
     <button className="primary mt-5" onClick={() => {
-      setReceipt(undefined); setQuery(''); setReload(r => r + 1)
+      setReceipt(undefined); search.setQuery(''); setReload(r => r + 1)
     }}>Transaksi baru</button>
   </main>
 
@@ -103,13 +118,9 @@ export function Cashier({ role }: { role: string }) {
     <div className="grid items-start gap-5 md:grid-cols-[1.2fr_1fr]">
       <section className="paper">
         <h2 className="mb-4 text-lg font-bold">Pilih barang</h2>
-        <div className="relative">
-          <Search size={18} className="absolute left-3 top-3 text-slate-500"/>
-          <input type="search" aria-label="Cari barang" placeholder="Cari nama atau kode barang"
-            value={query} onChange={e => setQuery(e.target.value)}/>
-        </div>
+        <ProductSearch search={search}/>
         <div className="mt-3 max-h-[48vh] overflow-y-auto">
-          {failed ? <p role="alert">Katalog gagal dimuat. Coba perbarui stok.</p>
+          {search.failed ? <p role="alert">Katalog gagal dimuat. Coba perbarui stok.</p>
             : !matches ? <p>Memuat…</p> : !matches.length ? <p>Tidak ada barang yang cocok.</p>
             : matches.map(product => {
               const row = cart.find(r => r.product.id === product.id)
@@ -122,12 +133,13 @@ export function Cashier({ role }: { role: string }) {
               </button>
             })}
         </div>
-        {products?.every(p => !p.quantity) && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm">
-          Stok kosong. {role === 'owner' && <a className="font-bold underline" href="#barang-masuk">Catat barang masuk</a>}
+        {matches && matches.length > 0 && matches.every(p => !p.quantity) && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm">
+          Stok pada halaman ini kosong. {role === 'owner' && <a className="font-bold underline" href="#barang-masuk">Catat barang masuk</a>}
         </p>}
       </section>
       <form className="paper" onSubmit={pay}>
         <h2 className="flex items-center gap-2 text-lg font-bold"><ShoppingBasket size={21}/>Keranjang</h2>
+        {checkFailed && <p role="alert">Stok keranjang belum terverifikasi. Tekan Perbarui stok.</p>}
         {!cart.length && <p className="my-6 text-sm text-slate-600">Pilih barang untuk memulai transaksi.</p>}
         <fieldset disabled={locked} className="min-w-0">
           {cart.map(({ product, count }) => {
