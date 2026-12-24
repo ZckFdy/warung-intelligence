@@ -7,9 +7,9 @@
 .overview .restock-link:hover { background:var(--db-ink); text-decoration:none }
 .supply-controls,.supply-search {
   display:grid; gap:12px; align-items:end; margin:16px 0;
-  grid-template-columns:minmax(120px,1fr) minmax(160px,2fr) auto;
+  grid-template-columns:minmax(120px,1fr) minmax(140px,1.1fr) minmax(192px,1.4fr) auto;
 }
-.supply-controls { margin-bottom:24px; max-width:720px }
+.supply-controls { margin-bottom:24px; max-width:980px }
 .supply-search { grid-template-columns:minmax(200px,1fr) minmax(140px,2fr) auto }
 .supply button { min-height:44px; padding-inline:16px }
 .supply summary { cursor:pointer; list-style:none }
@@ -30,9 +30,17 @@
 .supply-method { padding:16px 0 }
 .supply-method summary { font-weight:700; color:var(--color-brand); padding:12px 0 }
 .supply-method p { max-width:76ch }
-@media(max-width:760px) {
+.forecast-results { grid-column:1/-1; min-width:0 }
+.supply .forecast-results { overflow-x:auto }
+.supply .forecast-results table { font-size:13px; table-layout:auto }
+.supply .forecast-results :is(th,td) { padding:12px 4px; font-size:12px; overflow-wrap:normal; white-space:nowrap }
+.supply .forecast-results :is(th,td):first-child { white-space:normal }
+.supply .forecast-results :is(th,td):first-child { width:32% }
+.forecast-note { margin:16px 0 24px; padding-left:16px; border-left:4px solid var(--color-brand) }
+.supply-controls select { width:100%; min-width:0 }
+@media(max-width:800px) {
   .supply-controls,.supply-search { grid-template-columns:minmax(0,1fr) minmax(0,1.25fr); gap:8px }
-  .supply-controls button,.supply-search select { grid-column:1/-1 }
+  .supply-controls label:has(select),.supply-controls button,.supply-search select { grid-column:1/-1 }
   .supply-search { grid-template-columns:minmax(0,1fr) auto }
   .supply-head { display:none }
   .supply-item summary { grid-template-columns:repeat(2,minmax(0,1fr)); padding:16px 0 }

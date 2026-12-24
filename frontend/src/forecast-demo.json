@@ -1,0 +1,314 @@
+{
+  "regular": {
+    "7": {
+      "eligible": 99,
+      "scores": [
+        {
+          "model": "Moving Average",
+          "mae": 4.26,
+          "wape": 70.8
+        },
+        {
+          "model": "Linear Regression",
+          "mae": 4.34,
+          "wape": 72.15
+        },
+        {
+          "model": "Random Forest",
+          "mae": 4.25,
+          "wape": 70.69
+        },
+        {
+          "model": "Selected",
+          "mae": 4.26,
+          "wape": 70.96
+        }
+      ],
+      "examples": [
+        {
+          "name": "Rinso Detergen cair 800 ml",
+          "actual": 5,
+          "units": [
+            17.25,
+            15.89,
+            16.52
+          ],
+          "selected": 17.25
+        },
+        {
+          "name": "Rinso Detergen cair 50 ml",
+          "actual": 4,
+          "units": [
+            11.5,
+            5.06,
+            6.55
+          ],
+          "selected": 11.5
+        },
+        {
+          "name": "Demo 17 Tisu basah 20 lembar",
+          "actual": 6,
+          "units": [
+            11.25,
+            2.91,
+            7.29
+          ],
+          "selected": 7.29
+        },
+        {
+          "name": "Demo 19 Losion 250 ml",
+          "actual": 16,
+          "units": [
+            10.0,
+            10.36,
+            8.03
+          ],
+          "selected": 10.36
+        },
+        {
+          "name": "Sunlight Sabun cuci piring 800 ml",
+          "actual": 0,
+          "units": [
+            9.75,
+            9.38,
+            8.29
+          ],
+          "selected": 9.38
+        }
+      ]
+    },
+    "30": {
+      "eligible": 99,
+      "scores": [
+        {
+          "model": "Moving Average",
+          "mae": 9.75,
+          "wape": 38.8
+        },
+        {
+          "model": "Linear Regression",
+          "mae": 10.31,
+          "wape": 41.02
+        },
+        {
+          "model": "Random Forest",
+          "mae": 9.29,
+          "wape": 36.97
+        },
+        {
+          "model": "Selected",
+          "mae": 9.81,
+          "wape": 39.05
+        }
+      ],
+      "examples": [
+        {
+          "name": "Rinso Detergen cair 800 ml",
+          "actual": 18,
+          "units": [
+            73.93,
+            71.93,
+            70.67
+          ],
+          "selected": 71.93
+        },
+        {
+          "name": "Rinso Detergen cair 50 ml",
+          "actual": 36,
+          "units": [
+            49.29,
+            24.71,
+            27.25
+          ],
+          "selected": 27.25
+        },
+        {
+          "name": "Demo 17 Tisu basah 20 lembar",
+          "actual": 43,
+          "units": [
+            48.21,
+            16.27,
+            30.55
+          ],
+          "selected": 48.21
+        },
+        {
+          "name": "Demo 19 Losion 250 ml",
+          "actual": 68,
+          "units": [
+            42.86,
+            44.75,
+            35.84
+          ],
+          "selected": 35.84
+        },
+        {
+          "name": "Sunlight Sabun cuci piring 800 ml",
+          "actual": 1,
+          "units": [
+            41.79,
+            40.16,
+            29.72
+          ],
+          "selected": 40.16
+        }
+      ]
+    }
+  },
+  "volume": {
+    "7": {
+      "eligible": 465,
+      "scores": [
+        {
+          "model": "Moving Average",
+          "mae": 3.48,
+          "wape": 28.19
+        },
+        {
+          "model": "Linear Regression",
+          "mae": 3.77,
+          "wape": 30.51
+        },
+        {
+          "model": "Random Forest",
+          "mae": 3.54,
+          "wape": 28.66
+        },
+        {
+          "model": "Selected",
+          "mae": 3.53,
+          "wape": 28.58
+        }
+      ],
+      "examples": [
+        {
+          "name": "Indomie Mi goreng 90 g",
+          "actual": 48,
+          "units": [
+            67.5,
+            69.58,
+            69.03
+          ],
+          "selected": 69.03
+        },
+        {
+          "name": "Demo 06 Detergen cair 50 ml",
+          "actual": 37,
+          "units": [
+            63.75,
+            66.5,
+            61.17
+          ],
+          "selected": 63.75
+        },
+        {
+          "name": "Demo 16 Gula pasir 500 g",
+          "actual": 58,
+          "units": [
+            63.25,
+            56.92,
+            69.16
+          ],
+          "selected": 56.92
+        },
+        {
+          "name": "Demo 05 Mi kari 60 g",
+          "actual": 63,
+          "units": [
+            62.5,
+            63.68,
+            63.79
+          ],
+          "selected": 62.5
+        },
+        {
+          "name": "Sunsilk Sampo 50 ml",
+          "actual": 33,
+          "units": [
+            62.5,
+            65.77,
+            61.38
+          ],
+          "selected": 65.77
+        }
+      ]
+    },
+    "30": {
+      "eligible": 465,
+      "scores": [
+        {
+          "model": "Moving Average",
+          "mae": 8.55,
+          "wape": 16.82
+        },
+        {
+          "model": "Linear Regression",
+          "mae": 9.54,
+          "wape": 18.77
+        },
+        {
+          "model": "Random Forest",
+          "mae": 8.22,
+          "wape": 16.17
+        },
+        {
+          "model": "Selected",
+          "mae": 8.98,
+          "wape": 17.66
+        }
+      ],
+      "examples": [
+        {
+          "name": "Indomie Mi goreng 90 g",
+          "actual": 249,
+          "units": [
+            289.29,
+            298.14,
+            288.58
+          ],
+          "selected": 298.14
+        },
+        {
+          "name": "Demo 06 Detergen cair 50 ml",
+          "actual": 210,
+          "units": [
+            273.21,
+            281.19,
+            271.3
+          ],
+          "selected": 281.19
+        },
+        {
+          "name": "Demo 16 Gula pasir 500 g",
+          "actual": 206,
+          "units": [
+            271.07,
+            250.26,
+            260.71
+          ],
+          "selected": 271.07
+        },
+        {
+          "name": "Demo 05 Mi kari 60 g",
+          "actual": 279,
+          "units": [
+            267.86,
+            261.74,
+            279.11
+          ],
+          "selected": 279.11
+        },
+        {
+          "name": "Sunsilk Sampo 50 ml",
+          "actual": 207,
+          "units": [
+            267.86,
+            284.64,
+            268.8
+          ],
+          "selected": 268.8
+        }
+      ]
+    }
+  }
+}

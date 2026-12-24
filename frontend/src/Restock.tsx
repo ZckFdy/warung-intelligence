@@ -3,12 +3,17 @@ import { ChevronDown, ShoppingBasket } from 'lucide-react'
 import { money, read } from './shop'
 import './restock.css'
 
+const methods = { rate: 'Rata-rata penjualan', moving: 'Moving Average', linear: 'Linear Regression',
+  forest: 'Random Forest', auto: 'Otomatis per produk' }
+type Method = keyof typeof methods
+type Score = { model: string; units: number; mae: number; wape: number | null }
 const groups = {
   all: 'Semua produk', needed: 'Perlu dibeli', buy: 'Daftar belanja',
   fast: 'Cepat laku', slow: 'Lambat laku', dead: 'Stok mati', unknown: 'Data terbatas',
 }
 type Group = keyof typeof groups
 type Item = {
+  forecast?: { model: string; units: number; scores: Score[] } | null; applied?: string | null
   id: number; code: string; name: string; unit: string; speed: Group
   active: number; sold: number; days: number; usable: number; shelf: number
   expired: number; at_risk: number; minimum: number; coverage: number | null
@@ -16,7 +21,7 @@ type Item = {
   price: number | null; issue: string | null; cost: number | null; buy: number; spend: number
 }
 type Plan = {
-  today: string; horizon: number; budget: number | null; counts: Record<Group, number>
+  today: string; horizon: number; method: Method; budget: number | null; counts: Record<Group | 'forecast' | 'applied', number>
   estimated: number; spent: number; unresolved: number; remaining: number | null
   total: number; page: number; limit: number; items: Item[]
 }
@@ -28,7 +33,7 @@ function supply(days: number | null) {
   return 'Sekitar ' + format(days) + ' hari'
 }
 
-function Line({ item: p, today }: { item: Item; today: string }) {
+function Line({ item: p, today, horizon }: { item: Item; today: string; horizon: number }) {
   const end = new Date(today + 'T12:00:00Z')
   if (p.coverage != null && p.coverage <= 365) end.setUTCDate(end.getUTCDate() + Math.floor(p.coverage))
   return <details className="supply-item">
@@ -51,18 +56,34 @@ function Line({ item: p, today }: { item: Item; today: string }) {
         {p.usable > 0 && !p.shelf && <p>Isi rak dari gudang sebelum membeli lagi.</p>}
       </div>
       <div><strong>Dasar usulan</strong>
+        {p.sold > 0 && <p>Metode yang dipakai <strong>{p.applied || methods.rate}</strong></p>}
         {p.sold ? <p>Target {p.target} {p.unit}, termasuk batas minimum {p.minimum}. Kekurangan {p.need} {p.unit}.</p>
           : <p>Belum ada penjualan dalam periode ini. Periksa stok sebelum memutuskan pembelian.</p>}
         {p.issue ? <p>{p.issue === 'missing_cost' ? 'Harga beli belum tersedia atau nol.' : 'Kebutuhan melebihi batas sistem.'}</p>
           : !!p.price && <p>Harga terakhir {money(p.price)} per {p.pack_unit} ({p.factor} {p.unit}).</p>}
         {p.packs > p.buy && p.cost != null && <p>Biaya penuh {money(p.cost)}. Anggaran belum cukup.</p>}
       </div>
+      {p.forecast && <div className="forecast-results">
+        <strong>Perbandingan prediksi {horizon} hari</strong>
+        <p>Prediksi dan MAE dalam {p.unit}.</p>
+        <table><thead><tr><th>Metode</th><th>Prediksi</th><th>MAE</th><th>WAPE</th></tr></thead>
+          <tbody>{p.forecast.scores.map(s => <tr key={s.model} className={s.model === p.applied ? 'font-bold' : ''}>
+            <td>{s.model}</td><td>{format(s.units)}</td><td>{format(s.mae)}</td>
+            <td>{s.wape == null ? '—' : format(s.wape) + '%'}</td>
+          </tr>)}</tbody>
+        </table>
+        <p>Pilihan otomatis {p.forecast.model}. MAE menunjukkan rata-rata selisih dalam {p.unit} pada tiga periode uji.
+          WAPE membandingkan total selisih dengan jumlah terjual. Makin kecil makin baik. Tanda — berarti tidak ada penjualan pada periode uji.</p>
+      </div>}
+      {!p.forecast && [7, 30].includes(horizon) && <p className="forecast-results">Riwayat produk belum cukup untuk membandingkan model.</p>}
     </div>
   </details>
 }
 
 export function Restock() {
-  const [params, setParams] = useState({ horizon: '7', budget: '', group: 'all' as Group, q: '', page: 1 })
+  const [horizon, setHorizon] = useState('7')
+  const supportsModel = [7, 30].includes(Number(horizon))
+  const [params, setParams] = useState({ method: 'rate', horizon: '7', budget: '', group: 'all' as Group, q: '', page: 1 })
   const [plan, setPlan] = useState<Plan>()
   const [failed, setFailed] = useState(false)
   const [query, setQuery] = useState('')
@@ -80,16 +101,21 @@ export function Restock() {
   function calculate(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const form = new FormData(e.currentTarget)
-    setParams({ ...params, horizon: String(Number(form.get('horizon'))),
+    setParams({ ...params, method: String(form.get('method') || 'rate'), horizon: String(Number(form.get('horizon'))),
       budget: form.get('budget') ? String(Number(form.get('budget'))) : '', page: 1 })
   }
 
   return <main className="overview catalog supply">
     <header className="db-line"><h1>Rencana belanja</h1><a href="#dashboard">Kembali ke dashboard</a></header>
-    <p>Estimasi dari penjualan hingga 30 hari terakhir. Perhitungan ini tidak membuat pesanan.</p>
+    <p>Bandingkan prediksi untuk 7 atau 30 hari. Perhitungan ini tidak membuat pesanan.</p>
     <form className="supply-controls" onSubmit={calculate}>
-      <label>Target stok (hari)<input name="horizon" type="number" required min="1" max="90" defaultValue="7"/></label>
+      <label>Target stok (hari)<input name="horizon" type="number" required min="1" max="90" value={horizon} onChange={e => setHorizon(e.target.value)}/></label>
       <label>Anggaran (Rp)<input name="budget" type="number" min="0" max="9007199254740991" placeholder="Tanpa batas"/></label>
+      <label>Metode prediksi
+        <select name="method" disabled={!supportsModel} key={String(supportsModel)}>
+          {Object.entries(methods).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+        </select>
+      </label>
       <button className="restock-link"><ShoppingBasket size={18}/>Hitung rencana</button>
     </form>
     {failed ? <section role="alert">Rencana gagal dimuat. <button onClick={() => setParams({ ...params })}>Coba lagi</button></section>
@@ -101,6 +127,14 @@ export function Restock() {
           <div>Kebutuhan penuh<strong>{money(plan.estimated)}</strong><span>{plan.counts.needed} produk perlu dibeli</span></div>
           <div>Sisa anggaran<strong>{plan.remaining == null ? 'Tanpa batas' : money(plan.remaining)}</strong>
             <span>{plan.budget == null ? 'Anggaran belum diisi' : 'Dari ' + money(plan.budget)}</span></div>
+        </div>
+        <div className="forecast-note">
+          <strong>{methods[plan.method || 'rate']}</strong>
+          {[7, 30].includes(plan.horizon) ? <>
+            <p>Model tersedia untuk {plan.counts.forecast || 0} produk dan digunakan pada {plan.counts.applied || 0} produk. Buka produk untuk melihat hasil uji.</p>
+            <a href="#simulasi">Lihat hasil uji simulasi</a>
+            <p>Model memerlukan 180 hari penuh sejak pembelian pertama dan penjualan minimal 7 hari berbeda pada 90 hari pertama dari periode itu. Jika datanya kurang atau prediksi nol, rencana memakai rata-rata penjualan.</p>
+          </> : <p>Perbandingan model tersedia untuk target 7 atau 30 hari.</p>}
         </div>
         {!!plan.unresolved && <p role="status">{plan.unresolved} produk perlu dicek dan belum masuk estimasi biaya.</p>}
         <section>
@@ -116,7 +150,7 @@ export function Restock() {
           {params.q && <button onClick={() => { setQuery(''); setParams({ ...params, q: '', page: 1 }) }}>Hapus pencarian “{params.q}”</button>}
           {plan.items.length ? <>
             <div className="supply-head"><span>Produk</span><span>Stok dan daya tahan</span><span>Usulan beli</span><span>Biaya</span></div>
-            {plan.items.map(p => <Line key={p.id} item={p} today={plan.today}/>)}
+            {plan.items.map(p => <Line key={p.id} item={p} today={plan.today} horizon={plan.horizon}/>)}
           </> : <p className="empty">{plan.counts.all ? 'Tidak ada produk yang sesuai.' : 'Tambahkan barang di Katalog untuk mulai.'}</p>}
           {(plan.total > plan.limit || plan.page > 1) && <div className="db-line">
             <button disabled={plan.page === 1} onClick={() => setParams({ ...params, page: plan.page-1 })}>Sebelumnya</button>

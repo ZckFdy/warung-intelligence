@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Bell, CircleDollarSign, ReceiptText, Wallet } from 'lucide-react'
+import benchmark from './forecast-demo.json'
 import data from './simulation.json'
 import { money } from './shop'
 import './dashboard.css'
@@ -9,6 +10,10 @@ const number = (value: number) => value.toLocaleString('id-ID')
 
 export function Dashboard() {
   const [volume, setVolume] = useState(false)
+  const [example, setExample] = useState(0)
+  const [days, setDays] = useState<7 | 30>(7)
+  const evaluation = benchmark[volume ? 'volume' : 'regular'][days]
+  const product = evaluation.examples[example]
   const [index, setIndex] = useState(11)
   const [more, setMore] = useState(false)
   const { months, low, reminders } = volume ? data.volume : data.regular
@@ -52,6 +57,35 @@ export function Dashboard() {
                 {[m.revenue,m.cogs].map((value,j) => <i key={j} style={{height: value / (ceiling * 10000) + '%'}}/>)}
                 <span>{names[start+i]}</span>
               </button>)}
+            </div>
+          </section>
+          <section aria-label="Uji prediksi simulasi">
+            <div className="lx-line"><h3>Uji prediksi penjualan</h3>
+              <select aria-label="Periode prediksi simulasi" value={days} onChange={e => setDays(Number(e.target.value) as 7 | 30)}>
+                <option value="7">7 hari</option><option value="30">30 hari</option>
+              </select></div>
+            <p>{evaluation.eligible} dari 5.000 produk lolos syarat riwayat. Pengujian dimulai 2 Desember 2026 dengan data simulasi.</p>
+            <table><thead><tr><th>Metode</th><th>MAE (pak)</th><th>WAPE</th></tr></thead>
+              <tbody>{evaluation.scores.map(s => <tr key={s.model}>
+                <td>{s.model === 'Selected' ? 'Otomatis per produk' : s.model}</td>
+                <td>{number(s.mae)}</td><td>{number(s.wape)}%</td>
+              </tr>)}</tbody>
+            </table>
+            <p>MAE adalah rata-rata selisih per produk. WAPE adalah total selisih dibagi total penjualan. Makin kecil makin baik.</p>
+            <div className="mt-5 border-t pt-4">
+              <label className="grid gap-2 font-bold">Contoh produk simulasi
+                <select className="w-full min-w-0" value={example} onChange={e => setExample(Number(e.target.value))}>
+                  {evaluation.examples.map((p,i) => <option value={i} key={i}>{p.name}</option>)}
+                </select>
+              </label>
+              <p>Terjual dalam {days} hari <b>{number(product.actual)} pak</b></p>
+              <table><thead><tr><th>Metode</th><th>Prediksi (pak)</th><th>Selisih absolut</th></tr></thead>
+                <tbody>{evaluation.scores.map((s,i) => {
+                  const units = product.units[i] ?? product.selected
+                  return <tr key={s.model}><td>{s.model === 'Selected' ? 'Otomatis per produk' : s.model}</td>
+                    <td>{number(units)}</td><td>{number(Math.abs(product.actual - units))}</td></tr>
+                })}</tbody>
+              </table>
             </div>
           </section>
           <section>
