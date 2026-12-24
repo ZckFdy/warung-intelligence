@@ -23,6 +23,12 @@ def claim_request(db, key, operation, payload):
         ON CONFLICT (key) DO NOTHING RETURNING id
     """), args)
     if request_id is not None:
+        # A till count must see every completed financial write. Regular writers
+        # share a lock and can still run concurrently with one another.
+        if operation == "cash_event":
+            db.execute(text("SELECT pg_advisory_xact_lock(16, 1)"))
+        elif operation != "transfer":
+            db.execute(text("SELECT pg_advisory_xact_lock_shared(16, 1)"))
         return request_id, True
 
     # A concurrent INSERT finishes before ON CONFLICT returns. Read its committed row.

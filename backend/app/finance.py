@@ -8,6 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.catalog import catalog_connection
+from app.drawer import drawer_state, CashEvent, save_event
 from app.transactions import MAX_RUPIAH, Rejected, claim_request
 
 router = APIRouter(tags=["Finance"])
@@ -47,6 +48,23 @@ def record_expense(expense: Expense, response: Response,
         return unavailable()
 
 
+@router.post("/cash-events")
+def cash_event(event: CashEvent, response: Response,
+               idempotency_key: str = Header(min_length=1, max_length=128, pattern=r"^\S+$")):
+    try:
+        with catalog_connection() as db:
+            key, created = claim_request(db, idempotency_key, "cash_event", event)
+            if created:
+                save_event(db, key, event, build_report)
+            response.status_code = 201 if created else 200
+            return dict(db.execute(text("SELECT * FROM cash_events WHERE request_id = :key"),
+                                   {"key": key}).mappings().one())
+    except Rejected as exc:
+        return JSONResponse(status_code=exc.status, content={"code": exc.code, "message": exc.message})
+    except SQLAlchemyError:
+        return unavailable()
+
+
 @router.get("/reports/daily")
 def daily_report(response: Response, date: str = Query(pattern=r"^\d{4}-\d{2}-\d{2}$")):
     try:
@@ -60,55 +78,61 @@ def daily_report(response: Response, date: str = Query(pattern=r"^\d{4}-\d{2}-\d
         with catalog_connection() as db:
             # Both lists must reflect the same snapshot, even during concurrent checkout.
             db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
-            bounds = db.execute(text("""
-                SELECT CAST(:day AS date)::timestamp AT TIME ZONE 'Asia/Jakarta' AS start_at,
-                       (CAST(:day AS date) + 1)::timestamp AT TIME ZONE 'Asia/Jakarta' AS end_at
-            """), {"day": day}).mappings().one()
-            sales = [dict(row) for row in db.execute(text("""
-                SELECT s.id, s.number, s.occurred_at, s.total, s.transfer, s.credit, sum(i.cogs) AS cogs
-                FROM sales s JOIN sale_items i ON i.sale_id = s.id
-                WHERE s.occurred_at >= :start_at AND s.occurred_at < :end_at
-                GROUP BY s.id ORDER BY s.occurred_at DESC, s.id DESC
-            """), dict(bounds)).mappings()]
-            collections = db.execute(text("""
-                SELECT coalesce(sum(amount) FILTER (WHERE method = 'cash'), 0) AS cash,
-                       coalesce(sum(amount) FILTER (WHERE method = 'transfer'), 0) AS transfer
-                FROM repayments WHERE occurred_at >= :start_at AND occurred_at < :end_at
-            """), dict(bounds)).one()
-            reminders = db.execute(text("""
-                WITH open_bills AS (
-                    SELECT p.due_on - (now() AT TIME ZONE 'Asia/Jakarta')::date AS days
-                    FROM purchases p LEFT JOIN supplier_payments sp ON sp.purchase_id = p.id
-                    WHERE p.due_on IS NOT NULL GROUP BY p.id
-                    HAVING p.total - p.advance > coalesce(sum(sp.amount), 0)
-                )
-                SELECT count(*) FILTER (WHERE days < 0) AS overdue,
-                       count(*) FILTER (WHERE days = 0) AS today,
-                       count(*) FILTER (WHERE days BETWEEN 1 AND 7) AS upcoming
-                FROM open_bills
-            """)).mappings().one()
-            purchases = db.execute(text("""
-                SELECT coalesce(sum(CASE WHEN due_on IS NULL THEN total ELSE advance END), 0) AS upfront,
-                       coalesce(sum(total - advance) FILTER (WHERE due_on IS NOT NULL), 0) AS debt
-                FROM purchases WHERE occurred_at >= :start_at AND occurred_at < :end_at
-            """), dict(bounds)).one()
-            supplier_paid = db.execute(text("""
-                SELECT coalesce(sum(amount) FILTER (WHERE method = 'cash'), 0) AS cash,
-                       coalesce(sum(amount) FILTER (WHERE method = 'transfer'), 0) AS transfer
-                FROM supplier_payments WHERE occurred_at >= :start_at AND occurred_at < :end_at
-            """), dict(bounds)).one()
-            expenses = [dict(row) for row in db.execute(text("""
-                SELECT id, category, amount, note, occurred_at FROM expenses
-                WHERE occurred_at >= :start_at AND occurred_at < :end_at
-                ORDER BY occurred_at DESC, id DESC
-            """), dict(bounds)).mappings()]
+            return build_report(db, day)
     except SQLAlchemyError:
         return unavailable()
 
+
+def build_report(db, day):
+    bounds = db.execute(text("""
+        SELECT CAST(:day AS date)::timestamp AT TIME ZONE 'Asia/Jakarta' AS start_at,
+               (CAST(:day AS date) + 1)::timestamp AT TIME ZONE 'Asia/Jakarta' AS end_at
+    """), {"day": day}).mappings().one()
+    sales = [dict(row) for row in db.execute(text("""
+        SELECT s.id, s.number, s.occurred_at, s.total, s.transfer, s.credit, sum(i.cogs) AS cogs
+        FROM sales s JOIN sale_items i ON i.sale_id = s.id
+        WHERE s.occurred_at >= :start_at AND s.occurred_at < :end_at
+        GROUP BY s.id ORDER BY s.occurred_at DESC, s.id DESC
+    """), dict(bounds)).mappings()]
+    collections = db.execute(text("""
+        SELECT count(*) FILTER (WHERE method = 'cash') AS movements,
+               coalesce(sum(amount) FILTER (WHERE method = 'cash'), 0) AS cash,
+               coalesce(sum(amount) FILTER (WHERE method = 'transfer'), 0) AS transfer
+        FROM repayments WHERE occurred_at >= :start_at AND occurred_at < :end_at
+    """), dict(bounds)).one()
+    reminders = db.execute(text("""
+        WITH open_bills AS (
+            SELECT p.due_on - (now() AT TIME ZONE 'Asia/Jakarta')::date AS days
+            FROM purchases p LEFT JOIN supplier_payments sp ON sp.purchase_id = p.id
+            WHERE p.due_on IS NOT NULL GROUP BY p.id
+            HAVING p.total - p.advance > coalesce(sum(sp.amount), 0)
+        )
+        SELECT count(*) FILTER (WHERE days < 0) AS overdue,
+               count(*) FILTER (WHERE days = 0) AS today,
+               count(*) FILTER (WHERE days BETWEEN 1 AND 7) AS upcoming
+        FROM open_bills
+    """)).mappings().one()
+    purchases = db.execute(text("""
+        SELECT count(*) FILTER (WHERE (CASE WHEN due_on IS NULL THEN total ELSE advance END) > 0) AS movements,
+               coalesce(sum(CASE WHEN due_on IS NULL THEN total ELSE advance END), 0) AS upfront,
+               coalesce(sum(total - advance) FILTER (WHERE due_on IS NOT NULL), 0) AS debt
+        FROM purchases WHERE occurred_at >= :start_at AND occurred_at < :end_at
+    """), dict(bounds)).one()
+    supplier_paid = db.execute(text("""
+        SELECT count(*) FILTER (WHERE method = 'cash') AS movements,
+               coalesce(sum(amount) FILTER (WHERE method = 'cash'), 0) AS cash,
+               coalesce(sum(amount) FILTER (WHERE method = 'transfer'), 0) AS transfer
+        FROM supplier_payments WHERE occurred_at >= :start_at AND occurred_at < :end_at
+    """), dict(bounds)).one()
+    expenses = [dict(row) for row in db.execute(text("""
+        SELECT id, category, amount, note, occurred_at FROM expenses
+        WHERE occurred_at >= :start_at AND occurred_at < :end_at
+        ORDER BY occurred_at DESC, id DESC
+    """), dict(bounds)).mappings()]
     revenue = sum(s["total"] for s in sales)
     cogs = sum(int(s["cogs"]) for s in sales)
     costs = sum(e["amount"] for e in expenses)
-    return {
+    result = {
         "date": day, "timezone": "Asia/Jakarta", "sales": sales, "expenses": expenses,
         "current_supplier_reminders": dict(reminders),
         "purchase_cash": int(purchases.upfront), "new_payables": int(purchases.debt),
@@ -120,3 +144,7 @@ def daily_report(response: Response, date: str = Query(pattern=r"^\d{4}-\d{2}-\d
         "revenue": revenue, "cogs": cogs, "gross_profit": revenue - cogs,
         "operating_expenses": costs, "operating_result": revenue - cogs - costs,
     }
+    movements = (sum(s["total"] > s["transfer"] + s["credit"] for s in sales)
+                 + len(expenses) + purchases.movements + supplier_paid.movements + collections.movements)
+    result["drawer"] = drawer_state(db, day, result, movements)
+    return result
