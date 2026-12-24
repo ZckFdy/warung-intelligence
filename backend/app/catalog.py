@@ -78,12 +78,15 @@ def create_supplier(supplier: SupplierCreate):
         return unavailable()
 
 
-def listing(query, params, page, limit):
+def listing(query, params, page, limit, *, rank_code=False):
     # Only internal SQL templates are interpolated. User input stays in bind parameters.
     try:
         with catalog_connection() as db:
             total = db.scalar(text(f"SELECT count(*) FROM ({query}) AS matches"), params)
-            rows = db.execute(text(f"{query} ORDER BY id DESC LIMIT :limit OFFSET :offset"),
+            order = "id DESC"
+            if rank_code and params["q"]:
+                order = "(lower(code) = lower(:q)) DESC, id DESC"
+            rows = db.execute(text(f"{query} ORDER BY {order} LIMIT :limit OFFSET :offset"),
                               {**params, "limit": limit, "offset": (page - 1) * limit})
             return {"items": [dict(row) for row in rows.mappings()], "total": total,
                     "page": page, "limit": limit}
@@ -93,6 +96,7 @@ def listing(query, params, page, limit):
 
 @router.get("/products", tags=["Products"])
 def products(q: str = Query("", pattern=r"^[^\x00]*$"),
+             ids: list[int] | None = Query(None, max_length=100),
              status: Literal["habis", "menipis", "aman"] | None = None,
              page: int = Query(1, ge=1), limit: int = Query(20, ge=1, le=100)):
     query = """
@@ -103,15 +107,19 @@ def products(q: str = Query("", pattern=r"^[^\x00]*$"),
                         WHEN b.quantity <= p.minimum_stock THEN 'menipis'
                         ELSE 'aman' END AS status
             FROM products p JOIN stock_balances b ON b.product_id = p.id
-            WHERE strpos(lower(p.name), lower(:q)) > 0
-               OR strpos(lower(p.code), lower(:q)) > 0
+            WHERE (strpos(lower(p.name), lower(:q)) > 0
+               OR strpos(lower(p.code), lower(:q)) > 0)
         ) AS catalog
+        WHERE true
     """
     params = {"q": q.strip()}
     if status:
-        query += " WHERE status = :status"
+        query += " AND status = :status"
         params["status"] = status
-    return listing(query, params, page, limit)
+    if ids:
+        query += " AND id = ANY(CAST(:ids AS bigint[]))"
+        params["ids"] = ids
+    return listing(query, params, page, limit, rank_code=True)
 
 
 @router.get("/suppliers", tags=["Suppliers"])
