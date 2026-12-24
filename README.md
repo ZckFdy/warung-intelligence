@@ -4,6 +4,14 @@ An Indonesian retail app for a family shop. Track shelf and warehouse stock, sel
 
 Sign in as Pemilik after [account setup](#local-accounts). The [local dashboard](http://127.0.0.1:5173/) reads the training database. The [practice dashboard](http://127.0.0.1:5173/#simulasi) uses separate synthetic scenarios and a December 31 stock snapshot.
 
+## H21 supplier comparison
+
+As owner, open [Rencana belanja](http://127.0.0.1:5173/#restock) and expand a product to compare the last five receipts per supplier in base units. The percentage compares the two newest unit prices from the same supplier. A zero latest price excludes that supplier even if older prices exist.
+
+The recommendation minimizes the cost of whole packages covering the full shortage, using one supplier per product. Ties favor the most recent receipt. Potential savings compare that full cost to covering the same shortage at the last recorded package and price across suppliers, only where both are valid. Budget limits reduce pack counts after supplier selection. The plan does not switch to smaller packs elsewhere or optimize across products. Historical estimates exclude freight and may be stale.
+
+Open **Belanja per pemasok** to review funded lines across all pages. Copy the draft or open WhatsApp for short lists. Only the selected supplier name, shop name, product names, codes and quantities are shared when opening the link. Check the recipient and send manually. No order is recorded. No migration is needed.
+
 ## H20 sales forecasting
 
 ![Comparison of 30-day forecasts on synthetic sales from the high-volume scenario](docs/forecast-demo.png)
@@ -20,7 +28,7 @@ As owner open **Dashboard / Rencana belanja** or [the local plan](http://127.0.0
 
 * Average daily sales use base units and up to 30 Jakarta calendar days including today, starting at the first receipt if newer. A product selling on at least seven distinct days is fast, one to six is slow. No sales plus usable stock and a full window since first receipt indicates dead stock. Other products without sales have insufficient data. Neither group gets an automatic order.
 * The estimate includes shelf and warehouse stock, excludes expired units and limits each dated batch to the remaining demand through the day before expiry, earliest expiry first. It assumes timely shelf refills. Target quantity is the greater of minimum stock and rounded-up demand over the selected horizon.
-* Round the shortage up to whole packages using the latest receipt's conversion and purchase cost. Missing or zero costs and quantities outside system limits require review. Allocate the budget first to the shortest projected cover, then more active sales days, then product code. Allocate as many whole packs as fit before considering the next item. The search and category filters apply after allocation.
+* Round the shortage up to whole packages using the supplier comparison above. Missing or zero costs and quantities outside system limits require review. Allocate the budget first to the shortest projected cover, then more active sales days, then product code. Allocate as many whole packs as fit before considering the next item. The search and category filters apply after allocation.
 * This is a sales-rate estimate. It includes out-of-stock days and ignores incoming orders, lead times, seasonality and promotions. Verify prices, package sizes and supplier availability before buying. Short sales histories can be misleading.
 
 Owner-only `GET /api/v1/restock` accepts `horizon`, `budget`, `page`, `q` and `group` (all, needed, buy, fast, slow, dead, unknown). Each page contains up to 20 items. Totals cover the entire plan. H19 needs no database migration.
@@ -52,7 +60,7 @@ Assumptions include six packs for wholesale pricing, 80% cash probability, trans
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**Local demo · H20** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
+**Local demo · H21** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
 
 [Three-minute walkthrough and verification results](docs/demo.md) · [Synthetic forecasting experiment](ml/README.md)
 
