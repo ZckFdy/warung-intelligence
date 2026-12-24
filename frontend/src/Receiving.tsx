@@ -1,3 +1,4 @@
+import { reasons } from './Locations'
 import { packages, type Package, type Units } from './units'
 import { byId, ProductSearch, useProductSearch } from './ProductSearch'
 import { apiFetch } from './shop'
@@ -15,7 +16,7 @@ type Receipt = Terms & {
   number: string; supplier_name: string; occurred_at: string; total: number
   items: (Line & { name: string; unit: string; factor?: number; base_unit?: string; stock_quantity?: number })[]
 }
-type Movement = { factor?: number; unit?: string; quantity?: number; type: "purchase" | "sale"; unit_price: number; id: number; source_id: number; number: string; occurred_at: string; delta: number; supplier_name: string; unit_cost: number }
+type Movement = { reason: keyof typeof reasons; lot_id: number; location: string; expected: number; counted: number; note: string; amount: number; factor?: number; unit?: string; quantity?: number; type: "purchase" | "sale" | "count"; unit_price: number; id: number; source_id: number; number: string; occurred_at: string; delta: number; supplier_name: string; unit_cost: number }
 type History = { items: Movement[]; total: number; quantity: number; average_cost: number }
 type Pending = Terms & { key: string; supplier_id: number; items: Line[] }
 const storageKey = 'warung.pendingPurchase'
@@ -71,7 +72,13 @@ export function Movements({ product, close }: { product: Product; close: () => v
         </div>
         <h3 className="mb-2 font-bold">Riwayat stok</h3>
         {!history.total && <p>Belum ada mutasi.</p>}
-        {history.items.map(item => <button className="receipt-line w-full text-left" key={item.id} onClick={() => setSelected((item.type === 'sale' ? 'sales/' : 'purchases/') + item.source_id)}>
+        {history.items.map(item => item.type === 'count' ? <div className="receipt-line wrap-anywhere text-sm" key={item.id}>
+          <div><strong>{reasons[item.reason]} · Batch #{item.lot_id} · {item.location === 'shelf' ? 'Rak' : 'Gudang'}</strong>
+            <p>{item.expected} → {item.counted} {product.unit}</p>
+            <p>{item.note}</p><p className="text-xs">{date(item.occurred_at)}</p>
+          </div>
+          <strong>{item.delta > 0 ? '+' : ''}{item.delta} {product.unit}<br/>{money(item.amount)}</strong>
+        </div> : <button className="receipt-line w-full text-left" key={item.id} onClick={() => setSelected((item.type === 'sale' ? 'sales/' : 'purchases/') + item.source_id)}>
           <div><span className="text-brand underline">{item.number}</span> · {item.type === 'sale' ? 'Penjualan' : item.supplier_name}
             <p className="text-xs font-normal">{date(item.occurred_at)}</p></div>
           <span>{item.delta > 0 ? '+' : ''}{item.delta} {product.unit}<br/>
