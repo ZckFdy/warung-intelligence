@@ -10,13 +10,14 @@ type Product = Units & { id: number; name: string; code: string; unit: string; q
 type Supplier = { id: number; name: string }
 type Placement = { location?: 'shelf' | 'warehouse'; expires_on?: string }
 type Line = Placement & { package?: Package; product_id: number; unit_cost: number; quantity: number }
-type Receipt = {
+type Terms = { due_on?: string; advance?: number }
+type Receipt = Terms & {
   number: string; supplier_name: string; occurred_at: string; total: number
   items: (Line & { name: string; unit: string; factor?: number; base_unit?: string; stock_quantity?: number })[]
 }
 type Movement = { factor?: number; unit?: string; quantity?: number; type: "purchase" | "sale"; unit_price: number; id: number; source_id: number; number: string; occurred_at: string; delta: number; supplier_name: string; unit_cost: number }
 type History = { items: Movement[]; total: number; quantity: number; average_cost: number }
-type Pending = { key: string; supplier_id: number; items: Line[] }
+type Pending = Terms & { key: string; supplier_id: number; items: Line[] }
 const storageKey = 'warung.pendingPurchase'
 function Proof({ receipt }: { receipt: Receipt }) {
   return <section className="paper">
@@ -28,7 +29,13 @@ function Proof({ receipt }: { receipt: Receipt }) {
         {item.factor && item.factor > 1 && <p className="text-sm">Masuk {item.stock_quantity} {item.base_unit}</p>}</div>
       <strong>{money(item.quantity * item.unit_cost)}</strong>
     </div>)}
-    <div className="receipt-line font-bold">Total tunai<span>{money(receipt.total)}</span></div>
+    <div className="receipt-line font-bold">{receipt.due_on ? 'Total pembelian' : 'Total tunai'}<span>{money(receipt.total)}</span></div>
+    {receipt.due_on && <>
+      <div className="receipt-line">Uang muka tunai<span>{money(receipt.advance || 0)}</span></div>
+      <div className="receipt-line font-bold">Utang awal<span>{money(receipt.total - (receipt.advance || 0))}</span></div>
+      <p className="mt-3">Jatuh tempo {receipt.due_on.split('-').reverse().join('/')}</p>
+      <a className="text-brand underline" href="#keuangan">Lihat utang di Keuangan</a>
+    </>}
   </section>
 }
 
@@ -83,6 +90,9 @@ const blank = () => ({ location: undefined as Placement['location'], expires_on:
 
 export function Receiving() {
   const [pending, setPending] = useState<Pending | null>(() => JSON.parse(sessionStorage.getItem(storageKey) || 'null'))
+  const [tempo, setTempo] = useState(!!pending?.due_on)
+  const [due, setDue] = useState(pending?.due_on || '')
+  const [advance, setAdvance] = useState(String(pending?.advance || ''))
   const [supplier, setSupplier] = useState(pending?.supplier_id || 0)
   const [lines, setLines] = useState(() => pending?.items.map(i => ({
     location: i.location, expires_on: i.expires_on, package: i.package, product_id: i.product_id, quantity: String(i.quantity), unit_cost: String(i.unit_cost),
@@ -123,7 +133,9 @@ export function Receiving() {
     event.preventDefault()
     if (busy) return
     if (!Number.isSafeInteger(total)) return setError('Total terlalu besar.')
-    const attempt = pending || { key: crypto.randomUUID(), supplier_id: supplier, items }
+    if (!pending && tempo && Number(advance) >= total) return setError('Uang muka harus lebih kecil dari total pembelian.')
+    const attempt: Pending = pending || { key: crypto.randomUUID(), supplier_id: supplier, items,
+      ...(tempo ? { due_on: due, advance: Number(advance) } : {}) }
     setBusy(true)
     setError('')
     try {
@@ -131,7 +143,7 @@ export function Receiving() {
       setPending(attempt)
       const res = await apiFetch('/api/v1/purchases', {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': attempt.key },
-        body: JSON.stringify({ supplier_id: attempt.supplier_id, items: attempt.items }),
+        body: JSON.stringify({ supplier_id: attempt.supplier_id, items: attempt.items, due_on: attempt.due_on, advance: attempt.advance }),
         signal: AbortSignal.timeout(12000),
       })
       if (res.status >= 500) throw new Error()
@@ -157,7 +169,7 @@ export function Receiving() {
       <div className="mt-5 flex flex-wrap items-center gap-5">
         <a className="primary" href="#katalog">Lihat stok</a>
         <button onClick={() => {
-          setReceipt(undefined); setSupplier(0); setLines([blank()]); setCatalog(undefined); setSelected([]); search.setQuery(''); setReload(reload + 1)
+          setTempo(false); setDue(''); setAdvance(''); setReceipt(undefined); setSupplier(0); setLines([blank()]); setCatalog(undefined); setSelected([]); search.setQuery(''); setReload(reload + 1)
         }}>Pembelian baru</button>
       </div>
     </> : failed ? <p role="alert">Gagal memuat katalog. <button className="underline" onClick={() => setReload(reload + 1)}>Coba lagi</button></p>
@@ -232,11 +244,30 @@ export function Receiving() {
             disabled={lines.some(line => !line.product_id)} onClick={() => setLines([...lines, blank()])}>
             <Plus size={18}/>Tambah baris
           </button>
+          <div className="mt-6 border-t border-slate-200 pt-4">
+            <label>Pembayaran pembelian
+              <select value={tempo ? 'tempo' : 'cash'} onChange={e => { setTempo(e.target.value === 'tempo'); setError('') }}>
+                <option value="cash">Tunai lunas</option>
+                <option value="tempo">Tempo</option>
+              </select>
+            </label>
+            {tempo && <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <label>Uang muka tunai (Rp)
+                <input type="number" min="0" max={Math.max(0, total - 1)} placeholder="0" value={advance}
+                  onChange={e => setAdvance(e.target.value)}/>
+              </label>
+              <label>Jatuh tempo (WIB)
+                <input type="date" required min={new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Jakarta' }).format(new Date())}
+                  value={due} onChange={e => setDue(e.target.value)}/>
+              </label>
+              <p className="font-bold text-brand">{total > Number(advance) ? 'Sisa utang ' + money(total - Number(advance)) : 'Gunakan tunai jika sudah lunas.'}</p>
+            </div>}
+          </div>
         </fieldset>
         {error && <p role="alert" className="mt-4 text-red-800">{error}</p>}
         {pending && !busy && <p className="mt-3 text-sm">Kirim ulang untuk memeriksa hasil tanpa menggandakan stok.</p>}
         <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-blush p-6">
-          <div><p className="text-sm">Total pembelian tunai</p><strong className="text-2xl">{money(total)}</strong></div>
+          <div><p className="text-sm">{tempo ? 'Total pembelian tempo' : 'Total pembelian tunai'}</p><strong className="text-2xl">{money(total)}</strong></div>
           <button className="primary" disabled={busy}>{busy ? 'Menyimpan…' : pending ? 'Kirim ulang' : 'Simpan pembelian'}</button>
         </div>
       </form>}
