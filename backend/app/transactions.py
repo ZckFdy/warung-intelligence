@@ -16,7 +16,7 @@ class Rejected(Exception):
 def claim_request(db, key, operation, payload):
     """Return the request ID and whether this transaction won the unique key."""
     args = dict(key=key, operation=operation,
-                fingerprint=sha256(payload.model_dump_json().encode()).hexdigest())
+                fingerprint=sha256(payload.model_dump_json(exclude_none=True).encode()).hexdigest())
     request_id = db.scalar(text("""
         INSERT INTO requests (key, operation, payload_fingerprint)
         VALUES (:key, :operation, :fingerprint)

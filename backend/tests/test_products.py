@@ -37,7 +37,7 @@ def test_product_and_balance_are_atomic(empty_database, monkeypatch):
     response = client.post(endpoint, json=product)
     assert response.status_code == 201
     assert response.json() == {
-        **product, "id": 1, "category": None, "code": "MI01", "quantity": 0, "average_cost": 0,
+        **product, "pack_size": 0, "case_size": 0, "id": 1, "category": None, "code": "MI01", "quantity": 0, "average_cost": 0,
     }
     invalid = client.post(endpoint, json={**product, "name": "", "sale_price": -5000})
     assert invalid.status_code == 422
