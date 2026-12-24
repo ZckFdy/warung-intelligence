@@ -52,14 +52,14 @@ export function Movements({ product, close }: { product: Product; close: () => v
     {selected && <button className="my-4 underline" onClick={() => setSelected('')}>Kembali ke riwayat</button>}
     {error ? <p role="alert">Data gagal dimuat. Buka kembali riwayat untuk mencoba lagi.</p>
       : receipt ? ("paid" in receipt ? <SaleProof receipt={receipt}/> : <Proof receipt={receipt}/>) : history ? <>
-        <div className="my-4 rounded-xl bg-[#e2f5eb] p-4 text-sm">
+        <div className="my-4 rounded-xl bg-blush p-4 text-sm">
           <strong>Stok {history.quantity} {product.unit}</strong>
           <p>Biaya rata-rata {money(history.average_cost)} per {product.unit}</p>
         </div>
         <h3 className="mb-2 font-bold">Riwayat stok</h3>
         {!history.total && <p>Belum ada mutasi.</p>}
         {history.items.map(item => <button className="receipt-line w-full text-left" key={item.id} onClick={() => setSelected((item.type === 'sale' ? 'sales/' : 'purchases/') + item.source_id)}>
-          <div><span className="text-emerald-800 underline">{item.number}</span> · {item.type === 'sale' ? 'Penjualan' : item.supplier_name}
+          <div><span className="text-brand underline">{item.number}</span> · {item.type === 'sale' ? 'Penjualan' : item.supplier_name}
             <p className="text-xs font-normal">{date(item.occurred_at)}</p></div>
           <span>{item.delta > 0 ? '+' : ''}{item.delta} × {money(item.type === 'sale' ? item.unit_price : item.unit_cost)}</span>
         </button>)}
@@ -134,7 +134,7 @@ export function Receiving() {
   return <main className="wrap catalog py-9 sm:py-14">
     <h1 className="mb-6 text-3xl font-extrabold tracking-tight sm:text-4xl">Barang masuk</h1>
     {receipt ? <>
-      <p role="status" className="mb-5 flex gap-2 text-emerald-800"><CheckCircle2/>Pembelian tersimpan.</p>
+      <p role="status" className="mb-5 flex gap-2 text-brand"><CheckCircle2/>Pembelian tersimpan.</p>
       <Proof receipt={receipt}/>
       <div className="mt-5 flex flex-wrap items-center gap-5">
         <a className="primary" href="#katalog">Lihat stok</a>
@@ -176,14 +176,14 @@ export function Receiving() {
                 onClick={() => setLines(lines.filter((_, j) => j !== i))}><Trash2 size={18}/></button>
             </div>
           })}
-          <button type="button" className="flex items-center gap-2 text-emerald-800"
+          <button type="button" className="flex items-center gap-2 text-brand"
             disabled={lines.length >= catalog.products.length} onClick={() => setLines([...lines, blank()])}>
             <Plus size={18}/>Tambah baris
           </button>
         </fieldset>
         {error && <p role="alert" className="mt-4 text-red-800">{error}</p>}
         {pending && !busy && <p className="mt-3 text-sm">Kirim ulang untuk memeriksa hasil tanpa menggandakan stok.</p>}
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#dff5e9] p-6">
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-blush p-6">
           <div><p className="text-sm">Total pembelian tunai</p><strong className="text-2xl">{money(total)}</strong></div>
           <button className="primary" disabled={busy}>{busy ? 'Menyimpan…' : pending ? 'Kirim ulang' : 'Simpan pembelian'}</button>
         </div>

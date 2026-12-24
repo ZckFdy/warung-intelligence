@@ -1,18 +1,81 @@
 @import "tailwindcss";
 
+@theme {
+  --color-brand: #c91830;
+  --color-blush: #fff0f1;
+}
 body {
   font-family: "Plus Jakarta Sans Variable", sans-serif;
-  background: #f7f9f7;
-  color: #162e28;
+  font-size: 14px;
+  color: #241f27;
+  background: #f6f6f8;
+  font-variant-numeric: tabular-nums;
 }
-.wrap { width: min(960px, 90%); margin: auto; }
+.store-app {
+  display: grid;
+  grid-template-columns: 224px minmax(0,1fr);
+  min-height: 100dvh;
+  align-items: start;
+}
+.store-app main { margin-inline: auto; width: 100%; min-width: 0; padding: 32px; }
+.dashboard { max-width: 1400px; }
+.wrap:not(.max-w-xl) { max-width: 1200px; }
+.store-app h1 { font-size: 30px; line-height: 1.3; letter-spacing: -.035em; }
+.sidebar {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  overflow-y: auto;
+  padding: 28px 16px;
+  background: white;
+  border-right: 1px solid #ebe8ed;
+}
+.brand, .sidebar a, .primary { display: flex; align-items: center; gap: 12px; }
+.brand { margin: 0 12px 34px; color: var(--color-brand); font-size: 23px; font-weight: 800; letter-spacing: -.04em; }
+.sidebar nav { display: grid; gap: 5px; }
+.sidebar a { padding: 14px; color: #514b58; font-weight: 600; border-radius: 10px; }
+.sidebar a:hover { background: #f7f6f8; }
+.sidebar a[aria-current] { color: #b71028; background: var(--color-blush); font-weight: 800; }
+.primary {
+  display: inline-flex;
+  justify-content: center;
+  background: var(--color-brand);
+  color: white;
+  min-height: 44px;
+  padding: 12px 18px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.primary:hover:enabled, a.primary:hover { background: #a51327; }
+:focus-visible { outline: 3px solid var(--color-brand); outline-offset: 3px; }
+@media (max-width: 1120px) {
+  .store-app { display: block; }
+  .store-app main { padding: 20px; }
+  .sidebar { height: auto; position: static; border: 0; border-bottom: 1px solid #ebe8ed; padding: 14px 16px 10px; }
+  .brand { margin: 0 4px 12px; }
+  .sidebar nav { grid-template-columns: repeat(6, minmax(0,1fr)); }
+  .sidebar a { justify-content: center; padding: 11px 0; gap: 6px; font-size: 13px; }
+}
+@media (max-width: 900px) {
+  .sidebar a { flex-direction: column; font-size: 12px; }
+}
+@media (max-width: 640px) {
+  .sidebar { padding: 12px; }
+  .sidebar nav { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  .sidebar a { font-size: 11px; gap: 4px; padding: 7px 0; }
+  .store-app main { padding: 18px 12px 36px; }
+  .store-app h1 { font-size: 25px; }
+  .store-app .catalog :is(input, select, textarea) { font-size: 16px; min-height: 44px; }
+  .catalog button { min-height: 44px; }
+}
+
 .banner {
   display: flex;
   justify-content: space-between;
   border-radius: 20px;
   overflow: hidden;
-  color: #095c43;
-  background: #dff5e9;
+  color: #29212b;
+  background: #f1eff3;
 }
 .warning { background: #fff1da; color: #883b12; }
 .badge {
@@ -30,54 +93,61 @@ body {
 .badge::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .ok { color: #087650; background: #e2f8ec; }
 .down { color: #ac3329; background: #ffebe6; }
-nav a { padding: 10px 14px; color: #475569; border-radius: 10px; }
-nav a[aria-current], nav a:hover { background: #e2f5eb; color: #10644e; }
 .catalog button { cursor: pointer; font-size: 14px; font-weight: 700; }
 .catalog button:disabled { opacity: .5; cursor: default; }
 .primary, .kind { display: inline-flex; align-items: center; gap: 8px; }
-.primary { background: #10644e; color: white; padding: 12px 18px; border-radius: 12px; }
-.primary:hover { background: #084c3a; }
-.kind { padding: 18px 4px; color: #52655e; text-transform: capitalize; border-bottom: 3px solid transparent; }
-.kind[aria-pressed=true] { color: #10644e; border-color: currentColor; }
+.kind { padding: 18px 4px; color: #635f69; text-transform: capitalize; border-bottom: 3px solid transparent; }
+.kind[aria-pressed=true] { color: var(--color-brand); border-color: currentColor; }
 .catalog :is(input, select, textarea) {
-  padding: 10px 12px; border: 1px solid #cedad5; border-radius: 10px;
-  font-weight: 500; font-size: 14px; background: white; outline-color: #10644e;
+  padding: 10px 12px; border: 1px solid #d6d5db; border-radius: 10px;
+  font-weight: 500; font-size: 14px; background: white; outline-color: var(--color-brand);
 }
 .catalog input, .catalog textarea { width: 100%; }
 .catalog input[type=search] { padding-left: 40px; }
 .catalog label { display: grid; gap: 7px; min-width: 0; font-size: 13px; font-weight: 700; }
 .catalog dialog { margin: auto; padding: 24px; border-radius: 20px; color: inherit; width: min(480px,94vw); max-height: 92dvh; }
-.catalog dialog::backdrop { background: #102d2666; }
+.catalog dialog::backdrop { background: #201a2466; }
 .catalog table { width: 100%; text-align: left; font-size: 14px; }
-.catalog th { background: #f1f6f3; color: #475c54; font-size: 13px; }
+.catalog th { background: #f7f6f8; color: #514b58; font-size: 13px; }
 .catalog th, .catalog td { padding: 15px 20px; overflow-wrap: anywhere; }
-.catalog tr + tr { border-top: 1px solid #e2e8e4; }
+.catalog tr + tr { border-top: 1px solid #edeaf0; }
 .stock { display: inline-block; text-transform: capitalize; padding: 5px 11px; font-size: 12px; font-weight: 700; border-radius: 20px; }
 .habis { color: #a1342a; background: #ffebe6; }
 .menipis { color: #864917; background: #fff0d4; }
 .aman { color: #087650; background: #e2f8ec; }
-.paper { min-width: 0; background: white; padding: 24px; border: 1px solid #dfe6e1; border-radius: 16px; }
+.paper { min-width: 0; background: white; padding: 24px; border: 1px solid #ebe8ed; border-radius: 16px; }
 .stock-choice {
   display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center; gap: 10px; width: 100%; text-align: left;
-  padding: 16px 8px; border-bottom: 1px solid #e2e8e4; overflow-wrap: anywhere;
+  padding: 16px 8px; border-bottom: 1px solid #edeaf0; overflow-wrap: anywhere;
 }
-.stock-choice:enabled:hover { background: #edf6f1; }
+.stock-choice:enabled:hover { background: var(--color-blush); }
 .catalog .stock-choice:disabled { opacity: .8; }
-.purchase-row { display: grid; grid-template-columns: 2fr 1fr 1.45fr 1fr auto; gap: 16px; align-items: end; margin: 22px 0; border-block: 1px solid #e2e8e4; padding: 22px 0; }
+.purchase-row { display: grid; grid-template-columns: 2fr 1fr 1.45fr 1fr auto; gap: 16px; align-items: end; margin: 22px 0; border-block: 1px solid #edeaf0; padding: 22px 0; }
 .purchase-row button { padding: 12px 4px; color: #a1342a; }
 .purchase-row select { min-width: 0; width: 100%; }
-.receipt-line { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 0; border-top: 1px solid #e2e8e4; overflow-wrap: anywhere; }
+.receipt-line { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 0; border-top: 1px solid #edeaf0; overflow-wrap: anywhere; }
 @media (max-width: 840px) {
   .purchase-row { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
   .purchase-row label:first-child { grid-column: span 2; }
   .purchase-row button { justify-self: end; }
   .paper { padding: 16px; }
-  nav { flex-wrap: wrap; }
-  nav a { padding: 8px 6px; font-size: 13px; }
 }
 @media (max-width: 660px) {
-  .catalog table:has(.stock) { min-width: 590px; }
+  .catalog table:has(.stock) thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .catalog table:has(.stock) tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    padding: 12px;
+    align-items: start;
+  }
+  .catalog table:has(.stock) tbody td { padding: 4px; }
+  .catalog table:has(.stock) td:first-child { grid-column: span 2; }
+  .catalog table:has(.stock) td:nth-child(2) { text-align: right; }
+  .catalog table:has(.stock) td:nth-child(2) button { margin-left: auto; }
+  .catalog table:has(.stock) td:nth-child(3)::before { content: "Stok "; }
+  .catalog table:has(.stock) td:nth-child(4)::before { content: "Min. "; }
+  .catalog table:has(.stock) td:last-child { text-align: right; }
   .catalog th, .catalog td { padding: 12px; }
   .catalog dialog { padding: 18px; }
 }

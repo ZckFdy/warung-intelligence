@@ -71,7 +71,7 @@ function EntryForm({ kind, close, saved, editing }: {
             <label>Harga jual (Rp)<input required type="number" name="sale_price" min="1" max="9007199254740991" placeholder="3500" defaultValue={editing?.sale_price}/></label>
             <label>Stok minimum<input required type="number" name="minimum_stock" min="0" max="2147483647" defaultValue={editing?.minimum_stock ?? 0}/></label>
           </div>
-          <p className="rounded-xl bg-[#edf6f1] p-3 text-sm">{editing ? 'Harga baru berlaku untuk penjualan berikutnya. Struk lama tetap sama.' : 'Stok awal 0. Stok bertambah saat barang masuk dicatat.'}</p>
+          <p className="rounded-xl bg-neutral-100 p-3 text-sm">{editing ? 'Harga baru berlaku untuk penjualan berikutnya. Struk lama tetap sama.' : 'Stok awal 0. Stok bertambah saat barang masuk dicatat.'}</p>
         </> : <label>Catatan (opsional)<textarea name="note" rows={3}/></label>}
       </fieldset>
       {error && <p role="alert" className="mb-4 text-sm text-red-800">{error}</p>}
@@ -131,9 +131,9 @@ export function Catalog() {
       <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Katalog</h1>
       <button className="primary" onClick={() => { setNotice(''); setAdding(true) }}><Plus size={18}/>Tambah {labels[kind]}</button>
     </div>
-    {notice && <p role="status" className="mb-4 rounded-xl bg-[#dff5e9] p-4 text-sm text-[#095c43]">{notice}</p>}
-    <section className="overflow-hidden rounded-2xl border border-[#dfe6e1] bg-white">
-      <div className="flex gap-6 border-b border-[#e2e8e4] px-5">
+    {notice && <p role="status" className="mb-4 rounded-xl bg-emerald-50 p-4 text-sm text-[#095c43]">{notice}</p>}
+    <section className="overflow-hidden rounded-2xl border border-neutral-200 bg-white">
+      <div className="flex gap-6 border-b border-neutral-200 px-5">
         {(['products', 'suppliers'] as const).map(key =>
           <button key={key} className="kind" aria-pressed={kind === key}
             onClick={() => { setKind(key); resetFilters() }}>
@@ -161,14 +161,14 @@ export function Catalog() {
               <tbody>{result.items.map(item => <tr key={item.id}>
                 {'code' in item ? <>
                   <td><strong>{item.name}</strong><div className="mt-1 text-xs text-slate-500">{item.code}{item.category && ' · ' + item.category}</div>
-                    <button className="mt-2 text-emerald-800 underline" onClick={() => setSelected(item)}>Riwayat stok</button></td>
-                  <td>Rp{rupiah.format(item.sale_price)}<button className="mt-1 block text-emerald-800 underline" onClick={() => setEditing(item)}>Ubah harga</button></td><td>{item.quantity} {item.unit}</td><td>{item.minimum_stock}</td>
+                    <button className="mt-2 text-brand underline" onClick={() => setSelected(item)}>Riwayat stok</button></td>
+                  <td>Rp{rupiah.format(item.sale_price)}<button className="mt-1 block text-brand underline" onClick={() => setEditing(item)}>Ubah harga</button></td><td>{item.quantity} {item.unit}</td><td>{item.minimum_stock}</td>
                   <td><span className={'stock ' + item.status}>{item.status}</span></td>
                 </> : <><td><strong>{item.name}</strong></td><td className="whitespace-pre-wrap">{item.note || '—'}</td></>}
               </tr>)}</tbody>
             </table>
           </div>
-          <div className="flex items-center justify-between border-t border-[#e2e8e4] px-5 py-4 text-sm text-slate-600">
+          <div className="flex items-center justify-between border-t border-neutral-200 px-5 py-4 text-sm text-slate-600">
             {result.total} {labels[kind]}
             {result.total > result.limit && <div className="flex items-center gap-3">
               <button aria-label="Sebelumnya" disabled={page === 1} onClick={() => setPage(page - 1)}><ChevronLeft/></button>

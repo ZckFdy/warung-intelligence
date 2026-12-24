@@ -96,7 +96,7 @@ export function Cashier() {
   return <main className="wrap catalog py-8 sm:py-12">
     <div className="mb-6 flex items-center justify-between">
       <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Kasir</h1>
-      <button className="flex items-center gap-2 text-emerald-800" disabled={locked}
+      <button className="flex items-center gap-2 text-brand" disabled={locked}
         onClick={() => setReload(r => r + 1)}><RefreshCw size={16}/>Perbarui stok</button>
     </div>
     <div className="grid items-start gap-5 md:grid-cols-[1.2fr_1fr]">
@@ -146,10 +146,10 @@ export function Cashier() {
                 onClick={() => update(current, count)}>Setujui harga baru {money(current.sale_price)}</button>}
             </div>
           })}
-          <div className="my-4 flex justify-between rounded-xl bg-[#dff5e9] p-4 text-lg font-bold">Total<span>{money(total)}</span></div>
+          <div className="my-4 flex justify-between rounded-xl bg-blush p-4 text-lg font-bold">Total<span>{money(total)}</span></div>
           <label>Uang tunai (Rp)<input type="number" min="0" max="9007199254740991" placeholder="0" required
             value={cash} onChange={e => { setCash(e.target.value); setError('') }}/></label>
-          <button type="button" className="mt-2 text-emerald-800" disabled={!total} onClick={() => setCash(String(total))}>Uang pas</button>
+          <button type="button" className="mt-2 text-brand" disabled={!total} onClick={() => setCash(String(total))}>Uang pas</button>
         </fieldset>
         <div className={'my-4 flex justify-between font-bold ' + (change < 0 ? 'text-red-800' : '')}>
           {change < 0 ? 'Kekurangan' : 'Kembalian'}<span>{money(Math.abs(change))}</span>

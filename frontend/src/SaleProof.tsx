@@ -15,6 +15,6 @@ export function SaleProof({ receipt }: { receipt: SaleReceipt }) {
     </div>)}
     <div className="receipt-line font-bold">Total<span>{money(receipt.total)}</span></div>
     <div className="receipt-line">Tunai<span>{money(receipt.paid)}</span></div>
-    <div className="receipt-line text-lg font-bold text-emerald-800">Kembalian<span>{money(receipt.change_due)}</span></div>
+    <div className="receipt-line text-lg font-bold text-brand">Kembalian<span>{money(receipt.change_due)}</span></div>
   </section>
 }

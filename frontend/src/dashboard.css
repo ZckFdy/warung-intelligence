@@ -1,63 +1,47 @@
-.lx { display:grid; grid-template-columns:210px minmax(0,1fr); min-height:100vh; color:#241f27; background:#f6f6f8; font-size:14px }
-.lx aside { background:white; padding:30px 16px }
-.lx h1,.lx a,.lx-line,.lx header { display:flex; align-items:center; gap:10px }
-.lx h1 { font-size:22px; font-weight:800; color:#c91830; margin:0 10px 34px }
-.lx a { padding:14px; font-weight:600; margin-bottom:6px }
-.lx a:hover,.lx a[aria-current] { color:#bb142b; background:#fff0f1 }
-.lx main { padding:30px; max-width:1400px; width:100%; margin:auto; margin-top:0; min-width:0 }
-.lx header,.lx-line { justify-content:space-between; flex-wrap:wrap }
-.lx header { margin-bottom:20px }
-.lx small { font-weight:800; letter-spacing:2px; color:#bd1730 }
-.lx h2 { font-weight:800; font-size:29px; letter-spacing:-1px }
-.lx h3 { font-weight:800; font-size:17px }
-.lx select,.lx button { cursor:pointer }
-.lx select { border:1px solid #dedde2; padding:10px; border-radius:10px; background:white; font-weight:600; font-size:13px }
+.dashboard header,.lx-line { display:flex; align-items:center; gap:10px; justify-content:space-between; flex-wrap:wrap }
+.dashboard header { margin-bottom:20px }
+.dashboard small { font-weight:800; letter-spacing:2px; color:#bd1730 }
+.dashboard h1 { font-weight:800 }
+.dashboard h3 { font-weight:800; font-size:17px }
+.dashboard select,.dashboard button { cursor:pointer }
+.dashboard select { border:1px solid #dedde2; padding:10px; border-radius:10px; background:white; font-weight:600; font-size:13px }
 .lx-layout { display:grid; grid-template-columns:minmax(0,1fr) 255px; gap:18px }
 .lx-stack { display:grid; gap:18px; align-content:start; min-width:0 }
-.lx section { background:white; padding:21px; border-radius:18px; border:1px solid #edebef; min-width:0 }
+.dashboard section { background:white; padding:21px; border-radius:18px; border:1px solid #edebef; min-width:0 }
 .lx-cards { display:grid; grid-template-columns:repeat(3,1fr); gap:9px; margin-top:16px }
 .lx-cards div { border:1px solid #eee9ec; padding:12px; border-radius:12px; font-size:12px }
 .lx-cards div:first-child { background:#c91830; color:white }
 .lx-cards svg { margin-bottom:9px }
 .lx-cards strong { display:block; font-size:clamp(15px,1.35vw,22px); margin-top:6px; letter-spacing:-.5px }
-.lx p { margin-top:10px; line-height:1.65; font-size:13px; color:#645e69 }
-.lx b,.lx-line button,.lx-line svg { color:#bf132c; font-weight:700 }
+.dashboard p { margin-top:10px; line-height:1.65; font-size:13px; color:#645e69 }
+.dashboard b,.lx-line button,.lx-line svg { color:#bf132c; font-weight:700 }
 .lx-bars { display:flex; height:180px; margin:22px 0 32px; background:linear-gradient(#edeaf0 1px,transparent 1px) 0 0 / 100% 25%; border-bottom:1px solid #ebe9ed }
 .lx-scale { display:flex; flex-direction:column; justify-content:space-between; font-size:11px; background:white; padding-right:8px; color:#645e69 }
 .lx-bars button { position:relative; flex:1; display:flex; align-items:end; justify-content:center; gap:3px }
 .lx-bars i { background:#d51b32; width:28%; max-width:23px; border-radius:5px 5px 0 0 }
 .lx-bars i+i { background:#ffabb4 }
-.lx p span::first-letter { color:#ffabb4 }
-.lx p span { display:inline-block }
+.dashboard p span::first-letter { color:#ffabb4 }
+.dashboard p span { display:inline-block }
 .lx-bars span:not(.lx-scale span) { position:absolute; top:105%; font-size:12px }
 .lx-bars button[aria-pressed=true],.lx-bars button:hover { background:#fa16390d; color:#bc132a; font-weight:800 }
 .lx-ring { width:148px; aspect-ratio:1; border-radius:50%; padding:12px; margin:22px auto }
 .lx-ring strong { display:grid; place-items:center; background:white; border-radius:50%; height:100%; font-size:24px }
 .lx-alert { border-top:1px solid #eee; padding-top:13px; margin-top:13px; font-weight:600 }
 .lx-alert b { display:block; font-size:12px; margin-top:4px }
-.lx table { width:100%; font-size:13px; text-align:right; margin-top:12px }
-.lx :is(td,th) { padding:12px 3px; border-bottom:1px solid #eee }
-.lx :is(td,th):first-child { text-align:left }
-@media(max-width:1120px){
- .lx { display:block }
- .lx aside { padding:16px }
- .lx h1 { margin:0 0 10px }
- .lx nav { display:flex; flex-wrap:wrap }
- .lx a { padding:9px; margin:0 }
-}
+.dashboard table { width:100%; font-size:13px; text-align:right; margin-top:12px }
+.dashboard :is(td,th) { padding:12px 3px; border-bottom:1px solid #eee }
+.dashboard :is(td,th):first-child { text-align:left }
 @media(max-width:890px){
  .lx-layout { grid-template-columns:1fr }
- .lx main { padding:16px }
- .lx section { padding:16px }
+
+ .dashboard section { padding:16px }
 }
 @media(max-width:600px){
- .lx nav { display:grid; grid-template-columns:repeat(3,1fr) }
- .lx a { flex-direction:column; font-size:11px; gap:4px; padding:8px 0 }
  .lx-cards { grid-template-columns:1fr }
  .lx-cards div { display:flex; align-items:center; gap:7px; padding:11px 7px }
  .lx-cards strong { margin:0 0 0 auto; font-size:14px }
  .lx-cards svg { margin:0; width:15px }
- .lx table { font-size:11px }
- .lx h3 { font-size:15px }
- .lx main { padding:12px }
+ .dashboard table { font-size:11px }
+ .dashboard h3 { font-size:15px }
+
 }

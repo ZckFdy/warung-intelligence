@@ -94,17 +94,17 @@ function ReceiptDialog({ id, close }: { id: number; close: () => void }) {
 
 function Summary({ report }: { report: Report }) {
   const figures = [
-    ['Omzet', report.revenue, '#15765c'],
+    ['Omzet', report.revenue, '#c91830'],
     ['HPP', report.cogs, '#d19a46'],
     ['Laba kotor', report.gross_profit, '#478699'],
     ['Pengeluaran operasional', report.operating_expenses, '#c86a54'],
   ] as const
   const scale = Math.max(1, ...figures.map(([, n]) => Math.abs(n)))
   return <section aria-label="Ringkasan harian" className="grid gap-4 md:grid-cols-[2fr_3fr]">
-    <article className="flex flex-col justify-center rounded-2xl bg-[#105a48] p-6 text-white">
+    <article className="flex flex-col justify-center rounded-2xl bg-brand p-6 text-white">
       <h2 className="font-bold">Hasil operasional</h2>
       <strong className="my-3 text-3xl wrap-anywhere">{money(report.operating_result)}</strong>
-      <p className="text-sm text-emerald-50">Laba kotor dikurangi biaya operasional</p>
+      <p className="text-sm text-white">Laba kotor dikurangi biaya operasional</p>
     </article>
     <dl className="paper grid gap-3">
       {figures.map(([name, value, color]) => <div key={name}>
@@ -146,7 +146,7 @@ export function Finance() {
       <label className="!flex flex-wrap items-center">Tanggal laporan (WIB)
         <input type="date" className="!w-auto" value={day} max={jakartaDay()}
           onChange={e => { setDay(e.target.value); setNotice('') }}/></label>
-      <button className="text-emerald-800" onClick={() => { setDay(jakartaDay()); setRevision(r => r + 1); setNotice('') }}>Hari ini</button>
+      <button className="text-brand" onClick={() => { setDay(jakartaDay()); setRevision(r => r + 1); setNotice('') }}>Hari ini</button>
       <button aria-label="Muat ulang laporan" onClick={() => setRevision(r => r + 1)}><RefreshCw size={17}/></button>
     </div>
     {notice && <p role="status" className="mb-4 rounded-xl bg-emerald-100 p-3">{notice}</p>}
@@ -157,7 +157,7 @@ export function Finance() {
           <section className="paper"><h2 className="mb-4 text-lg font-bold">Penjualan ({report.sales.length})</h2>
             {!report.sales.length && <p className="text-sm text-slate-600">Belum ada penjualan pada tanggal ini.</p>}
             {report.sales.map(s => <button key={s.id} className="receipt-line w-full text-left" onClick={() => setSelected(s.id)}>
-              <span><span className="flex items-center gap-2 text-emerald-800"><ReceiptText size={16}/>{s.number}</span>
+              <span><span className="flex items-center gap-2 text-brand"><ReceiptText size={16}/>{s.number}</span>
                 <small className="font-normal">{date(s.occurred_at)}</small></span>
               <span className="flex items-center gap-1">{money(s.total)}<ChevronRight size={16}/></span>
             </button>)}
