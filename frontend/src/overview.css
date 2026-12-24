@@ -1,0 +1,83 @@
+/* Hallmark · shape: app screen · theme: Lismatrix · scope: app · v2.0.0 */
+/* Keep period results distinct from live balances and preserve the existing shell. */
+:root {
+  --db-paper: #fffefe;
+  --db-line: #e6e3e7;
+  --db-muted: #605963;
+  --db-teal: #087666;
+  --db-ink: #241f27;
+}
+.overview { max-width:1400px; overflow-wrap:anywhere; color:var(--db-ink) }
+.overview h1,.overview h2 { font-weight:800; min-width:0 }
+.overview h2 { font-size:17px; line-height:1.4 }
+.overview a,.overview button { color:var(--color-brand); font-weight:700; cursor:pointer }
+.overview a { display:inline-flex; align-items:center; min-height:40px; font-size:13px }
+.overview :focus-visible { outline:3px solid var(--color-brand); outline-offset:3px }
+.overview button:active { box-shadow:inset 0 0 0 2px var(--db-ink) }
+.overview button:disabled { background:var(--db-line); color:var(--db-muted); cursor:not-allowed }
+.overview h1,.overview h2 { text-wrap:balance }
+.overview a:hover { text-decoration:underline }
+.db-line,.legend,.chart-detail { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px }
+.db-tools { margin:16px 0 24px }
+.db-tools input,.overview select,.db-tools button[aria-label],.db-tabs {
+  background:var(--db-paper); border:1px solid var(--db-line); border-radius:12px; padding:0 12px; min-height:44px; font:inherit
+}
+.db-tools button[aria-label] { padding:0 12px }
+.db-tabs { display:flex; padding:4px; font-size:13px }
+.db-tabs button { flex:auto; min-height:38px; padding:4px 12px; color:var(--db-muted); border-radius:9px }
+.db-tabs button:hover,.db-tools button[aria-label]:hover { background:var(--color-blush) }
+.db-tabs button[aria-pressed=true] { background:var(--color-brand); color:var(--db-paper) }
+.period-title span,.overview p,.chart-detail,.db-row span,.overview td span,.legend { font-size:13px; color:var(--db-muted); line-height:1.6 }
+.overview p { margin-top:8px }
+.db-summary,.overview section { background:var(--db-paper); border:1px solid var(--db-line); border-radius:16px; padding:20px; min-width:0 }
+.db-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin:12px 0 16px; padding:0 }
+.db-summary>div { padding:20px; color:var(--db-muted); font-weight:600 }
+.db-summary>div+div { border-left:1px solid var(--db-line) }
+.db-summary strong { display:block; font-size:24px; color:var(--db-ink); margin:4px 0; font-weight:800; letter-spacing:-.035em }
+.db-summary>div:first-child strong { color:var(--color-brand) }
+.db-summary span { display:flex; gap:4px; align-items:center; font-size:13px }
+.up { color:var(--db-teal) }
+.down { color:var(--color-brand) }
+.db-grid,.db-stack { display:grid; grid-template-columns:minmax(0,1fr) minmax(295px,30%); gap:16px; align-items:start }
+.db-stack { grid-template-columns:minmax(0,1fr); min-width:0 }
+.legend { gap:16px }
+.legend span::before { content:""; display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:8px; background:var(--color-brand) }
+.legend span+span::before { background:var(--db-teal) }
+.plot { display:flex; height:190px; margin:24px 0 52px; gap:8px }
+.ticks { display:flex; flex-direction:column; justify-content:space-between; text-align:right; color:var(--db-muted); font-size:11px; margin:-8px 0 }
+.columns { display:flex; flex:1; position:relative; background:linear-gradient(var(--db-line) 1px,transparent 1px) 0 0 / 100% 50%; box-shadow:inset 0 -1px var(--db-line) }
+.baseline { position:absolute; width:100%; border-top:1px solid var(--db-muted) }
+.columns button { position:relative; flex:1; min-width:0; color:var(--db-muted); font-size:12px }
+.columns button:is([aria-pressed=true],:hover) { background:color-mix(in srgb,var(--color-brand) 6%,transparent); color:var(--color-brand) }
+.columns i { position:absolute; right:52%; width:29%; max-width:24px; background:var(--color-brand); border-radius:4px }
+.columns i+i { left:52%; background:var(--db-teal) }
+.columns span { position:absolute; top:calc(100% + 8px); left:0; width:100%; line-height:1.3 }
+.chart-detail,.db-row { border-top:1px solid var(--db-line); padding-top:12px; margin-top:12px }
+.chart-detail strong { color:var(--db-ink) }
+.overview .empty { padding:32px 0 }
+.db-ring { width:136px; aspect-ratio:1; border-radius:50%; padding:12px; margin:12px auto 20px }
+.db-ring strong { display:grid; place-items:center; height:100%; background:var(--db-paper); border-radius:50%; font-size:26px }
+.db-stack .db-tabs { margin-top:16px }
+.db-stack .db-tabs button { padding-inline:4px }
+.db-row span,.overview td span { display:block; margin-top:4px }
+.overview table { width:100%; text-align:right; margin-top:12px; font-size:14px }
+.overview :is(th,td) { padding:12px 0 12px 8px; border-bottom:1px solid var(--db-line) }
+.overview :is(th,td):first-child { text-align:left; padding-left:0; width:45% }
+.overview th { color:var(--db-muted); font-size:13px }
+@media(max-width:900px) {
+  .db-grid { grid-template-columns:minmax(0,1fr) }
+}
+@media(max-width:670px) {
+  .db-summary { grid-template-columns:1fr; padding:4px 12px }
+  .db-summary>div { padding:12px 0; display:grid; grid-template-columns:1fr 1.4fr; gap:2px; align-items:center; font-size:13px }
+  .db-summary>div+div { border-left:0; border-top:1px solid var(--db-line) }
+  .db-summary strong { text-align:right; margin:0; font-size:18px }
+  .db-summary span { grid-column:1/-1; justify-content:flex-end }
+  .db-tools>* { width:100% }
+  .db-tools input { flex:1; min-width:0 }
+  .overview section { padding:16px }
+  .columns span { font-size:11px }
+  .plot { height:152px; gap:4px }
+  .overview table { font-size:13px }
+  .chart-detail strong { width:100% }
+}

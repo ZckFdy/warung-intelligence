@@ -8,7 +8,7 @@ for (const width of [360, 1280]) {
     page.on('request', request => {
       if (request.url().includes('/api/') && !request.url().endsWith('/auth/session')) calls.push(request.url())
     })
-    await page.goto('/')
+    await page.goto('/#simulasi')
     await expect(page.getByText('Mode latihan')).toBeVisible()
     await page.getByLabel('Bulan laporan').selectOption('0')
     await expect(page.getByText('Rp35.023.300')).toBeVisible()
