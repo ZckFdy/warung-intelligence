@@ -32,6 +32,55 @@ def shop(empty_database, monkeypatch):
     return empty_database
 
 
+def test_cash_drawer(shop):
+    with psycopg.connect(shop) as db:
+        today = str(db.execute("SELECT (now() AT TIME ZONE 'Asia/Jakarta')::date").fetchone()[0])
+
+    def event(key, kind, amount, **extra):
+        return post("cash-events", key, business_day=today, kind=kind, amount=amount, **extra)
+
+    assert event("early", "in", 1, note="Setor").status_code == 409
+    assert event("start", "open", 100000).status_code == 201
+    assert event("start", "open", 100000).status_code == 200
+    assert event("again", "open", 100000).status_code == 409
+    assert event("bad", "out", 1000, note=" ").status_code == 422
+    assert event("deposit", "in", 20000, note="Tambah modal").status_code == 201
+    assert event("withdraw", "withdraw", 5000, note="Pribadi").status_code == 201
+    assert event("bank", "out", 10000, note="Setor bank").status_code == 201
+    post("suppliers", "sup", name="Demo")
+    post("products", "prod", code="ABC", name="Mi", unit="pcs", sale_price=3500)
+    buy = post("purchases", "buy", supplier_id=1, due_on=today, advance=5000,
+               items=[dict(product_id=1, quantity=10, unit_cost=2500)]).json()
+    post("supplier-payments", "sp1", purchase_id=buy["id"], amount=3000, method="cash")
+    post("supplier-payments", "sp2", purchase_id=buy["id"], amount=4000, method="transfer")
+    line = dict(product_id=1, quantity=3, expected_price=3500)
+    post("sales", "split", paid=15000, transfer=5000, items=[line])
+    sale = post("sales", "bon", paid=2000, customer="Demo", items=[line]).json()
+    post("repayments", "r1", sale_id=sale["id"], amount=1000, method="cash")
+    post("repayments", "r2", sale_id=sale["id"], amount=2000, method="transfer")
+    before = report(today)["drawer"]
+    assert (before["incoming"], before["outgoing"], before["expected"]) == (28500, 23000, 105500)
+    post("expenses", "fee", category="Biaya", amount=500)
+    assert event("old", "close", 104000, expected=105500, movements=before["movements"]).status_code == 409
+
+    def close(key):
+        return event(key, "close", 104000, expected=105000, movements=before["movements"] + 1)
+
+    with ThreadPoolExecutor(2) as pool:
+        replies = list(pool.map(close, ["final1", "final2"]))
+    assert sorted(r.status_code for r in replies) == [201, 409]
+    assert close("final1" if replies[0].status_code == 201 else "final2").status_code == 200
+    result = report(today)
+    assert result["operating_expenses"] == 500 and result["revenue"] == 21000
+    assert result["drawer"]["difference"] == -1000 and result["drawer"]["status"] == "closed"
+    post("expenses", "late", category="Biaya", amount=1000)
+    changed = report(today)["drawer"]
+    assert changed["status"] == "recount"
+    assert event("redo", "close", 104000, expected=104000, movements=changed["movements"]).status_code == 201
+    final = report(today)["drawer"]
+    assert final["difference"] == 0 and len(final["events"]) == 6
+
+
 def test_daily_demo_and_historical_prices(shop):
     assert post("suppliers", "supplier", name="Toko Jaya").status_code == 201
     for code in ["MI01", "SU01"]:
