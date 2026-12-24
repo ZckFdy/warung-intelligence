@@ -25,7 +25,7 @@ function permitted(role: Role, hash: string) {
 
 function Navigation({ route, role }: { route: string; role: Role }) {
   return <aside className="sidebar">
-    <div className="brand"><Store size={27} aria-hidden="true"/>Lismatrix</div>
+    <div className="brand"><Store size={27} aria-hidden="true"/>{import.meta.env.MODE === 'practice' ? 'LATIHAN' : 'Lismatrix'}</div>
     <nav aria-label="Menu utama">{links.filter(([hash]) => permitted(role, hash)).map(([hash, label, Icon]) =>
       <a key={hash} href={'#' + hash} aria-current={route === hash ? 'page' : undefined}>
         <Icon size={19} aria-hidden="true"/>{label}
@@ -135,4 +135,6 @@ function App({ role }: { role: Role }) {
   </div>
 }
 
-createRoot(document.getElementById('root')!).render(<Session>{role => <App key={role} role={role}/>}</Session>)
+createRoot(document.getElementById('root')!).render(<>
+  {import.meta.env.MODE === 'practice' && <div className="bg-amber-100 p-2 text-center text-sm font-bold text-amber-950">LATIHAN · Data fiktif Lisma Jaya</div>}
+  <Session>{role => <App key={role} role={role}/>}</Session></>)

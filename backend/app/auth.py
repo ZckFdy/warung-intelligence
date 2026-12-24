@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, SecretStr
 from app.accounts import derive
 
 router = APIRouter(prefix="/auth")
-COOKIE = "lismatrix_session"
+COOKIE = "lismatrix_practice_session" if os.getenv("LISMATRIX_PRACTICE") == "1" else "lismatrix_session"
 TTL = 8 * 3600
 capacity = BoundedSemaphore(2)
 
