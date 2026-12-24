@@ -1,4 +1,4 @@
-"""Shared request deduplication for stock-changing operations."""
+"""Shared request deduplication for purchases, sales and expenses."""
 from hashlib import sha256
 
 from sqlalchemy import text
