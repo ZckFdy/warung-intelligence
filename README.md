@@ -210,7 +210,7 @@ The checkout should reject an attempt to sell eight more packs without changing 
 
 ## Forecasting question
 
-Can a regression model predict tomorrow’s unit sales more accurately than sales on the same weekday last week? The experiment will use chronological validation and report MAE and RMSE. Simulated results will be labeled separately from any future real-world evaluation.
+The [H6 synthetic experiment](ml/README.md) compares weekly sales, linear regression and a decision tree across three simulated products and 90 days. The weekly baseline had lower test MAE on one product and linear regression improved on the baseline for two. The experiment runs separately from the application and uses no store records.
 
 ## Availability and limits
 
