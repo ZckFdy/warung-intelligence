@@ -1,0 +1,177 @@
+"""Record one cash purchase and all stock changes in one transaction."""
+from decimal import Decimal, ROUND_HALF_UP, localcontext
+from hashlib import sha256
+
+from fastapi import APIRouter, Header, Query, Response
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.catalog import catalog_connection, unavailable
+
+router = APIRouter(tags=["Purchases"])
+MAX_QUANTITY = 2**31 - 1
+MAX_RUPIAH = 2**53 - 1  # Keep integer amounts exact in JavaScript.
+
+
+class Line(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    product_id: int = Field(gt=0, le=2**63 - 1)
+    quantity: int = Field(gt=0, le=MAX_QUANTITY)
+    unit_cost: int = Field(ge=0, le=MAX_RUPIAH)
+
+
+class Purchase(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    supplier_id: int = Field(gt=0, le=2**63 - 1)
+    items: list[Line] = Field(min_length=1)
+
+    @property
+    def total(self):
+        return sum(line.quantity * line.unit_cost for line in self.items)
+
+    @model_validator(mode="after")
+    def check_items(self):
+        if len({item.product_id for item in self.items}) != len(self.items):
+            raise ValueError("Duplicate product")
+        if self.total > MAX_RUPIAH:
+            raise ValueError("Total too large")
+        return self
+
+
+class Rejected(Exception):
+    def __init__(self, status, code, message):
+        self.status, self.code, self.message = status, code, message
+
+
+def receipt(db, purchase_id):
+    header = db.execute(text("""
+        SELECT id, number, supplier_id, supplier_name, occurred_at, total
+        FROM purchases WHERE id = :id
+    """), {"id": purchase_id}).mappings().first()
+    if not header:
+        return JSONResponse(status_code=404, content={
+            "code": "PURCHASE_NOT_FOUND", "message": "Bukti pembelian tidak ditemukan.",
+        })
+    rows = db.execute(text("""
+        SELECT product_id, code, name, unit, quantity, unit_cost, subtotal
+        FROM purchase_items WHERE purchase_id = :id ORDER BY id
+    """), {"id": purchase_id})
+    return {**header, "items": [dict(row) for row in rows.mappings()]}
+
+
+def register(db, key, purchase):
+    fingerprint = sha256(purchase.model_dump_json().encode()).hexdigest()
+    # The unique index waits for a simultaneous writer to commit or roll back.
+    request_id = db.scalar(text("""
+        INSERT INTO requests (key, operation, payload_fingerprint)
+        VALUES (:key, 'purchase', :fingerprint)
+        ON CONFLICT (key) DO NOTHING RETURNING id
+    """), {"key": key, "fingerprint": fingerprint})
+    if request_id is None:
+        original = db.scalar(text("""
+            SELECT p.id FROM requests r JOIN purchases p ON p.request_id = r.id
+            WHERE r.key = :key AND r.operation = 'purchase'
+              AND r.payload_fingerprint = :fingerprint
+        """), {"key": key, "fingerprint": fingerprint})
+        if original is None:
+            raise Rejected(409, "KEY_CONFLICT", "Kunci sudah dipakai untuk transaksi lain.")
+        return original, False
+
+    supplier = db.scalar(text("SELECT name FROM suppliers WHERE id = :id"),
+                         {"id": purchase.supplier_id})
+    if not supplier:
+        raise Rejected(404, "SUPPLIER_NOT_FOUND", "Pemasok tidak ditemukan.")
+
+    # Always acquire locks in product order, even for carts in reverse order.
+    rows = db.execute(text("""
+        SELECT p.id, p.code, p.name, p.unit, b.quantity, b.average_cost
+        FROM products p JOIN stock_balances b ON p.id = b.product_id
+        WHERE p.id = ANY(:ids) ORDER BY p.id FOR UPDATE OF b
+    """), {"ids": [item.product_id for item in purchase.items]})
+    balances = {row.id: row for row in rows}
+    if len(balances) != len(purchase.items):
+        raise Rejected(404, "PRODUCT_NOT_FOUND", "Barang atau saldo tidak ditemukan.")
+
+    purchase_id, occurred_at = db.execute(text("""
+        INSERT INTO purchases (number, supplier_id, supplier_name, total, request_id)
+        VALUES (:number, :supplier, :name, :total, :request) RETURNING id, occurred_at
+    """), dict(number=f"BM-{request_id:06d}", supplier=purchase.supplier_id,
+               name=supplier, total=purchase.total, request=request_id)).one()
+
+    for line in purchase.items:
+        stock = balances[line.product_id]
+        quantity = stock.quantity + line.quantity
+        if quantity > MAX_QUANTITY:
+            raise Rejected(422, "STOCK_LIMIT", "Jumlah stok melebihi kapasitas.")
+        with localcontext() as ctx:
+            ctx.prec = 48
+            value = stock.quantity * stock.average_cost + line.quantity * line.unit_cost
+            average = (value / quantity).quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)
+        item_id = db.scalar(text("""
+            INSERT INTO purchase_items
+                (purchase_id, product_id, code, name, unit, quantity, unit_cost)
+            VALUES (:purchase, :product_id, :code, :name, :unit, :quantity, :unit_cost)
+            RETURNING id
+        """), dict(purchase=purchase_id, code=stock.code, name=stock.name,
+                   unit=stock.unit, **line.model_dump()))
+        db.execute(text("""
+            UPDATE stock_balances SET quantity = :quantity, average_cost = :average
+            WHERE product_id = :product
+        """), dict(product=stock.id, quantity=quantity, average=average))
+        db.execute(text("""
+            INSERT INTO stock_movements (product_id, purchase_item_id, delta, occurred_at)
+            VALUES (:product, :item, :delta, :time)
+        """), dict(product=stock.id, item=item_id, delta=line.quantity, time=occurred_at))
+    return purchase_id, True
+
+
+@router.post("/purchases", status_code=201, responses={200: {"description": "Original receipt"}})
+def purchase_goods(purchase: Purchase, response: Response,
+                   idempotency_key: str = Header(min_length=1, max_length=128, pattern=r"^\S+$")):
+    try:
+        with catalog_connection() as db:
+            purchase_id, created = register(db, idempotency_key, purchase)
+            response.status_code = 201 if created else 200
+            return receipt(db, purchase_id)
+    except Rejected as exc:
+        return JSONResponse(status_code=exc.status, content={"code": exc.code, "message": exc.message})
+    except SQLAlchemyError:
+        return unavailable()
+
+
+@router.get("/purchases/{purchase_id}")
+def get_purchase(purchase_id: int):
+    try:
+        with catalog_connection() as db:
+            return receipt(db, purchase_id)
+    except SQLAlchemyError:
+        return unavailable()
+
+
+@router.get("/products/{product_id}/movements")
+def movements(product_id: int, page: int = Query(1, ge=1), limit: int = Query(20, ge=1, le=100)):
+    try:
+        with catalog_connection() as db:
+            db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"))
+            args = dict(id=product_id, limit=limit, offset=(page - 1) * limit)
+            stock = db.execute(text("""
+                SELECT quantity, average_cost FROM stock_balances WHERE product_id = :id
+            """), args).mappings().first()
+            if not stock:
+                return JSONResponse(status_code=404, content={
+                    "code": "PRODUCT_NOT_FOUND", "message": "Barang tidak ditemukan.",
+                })
+            count = db.scalar(text("SELECT count(*) FROM stock_movements WHERE product_id = :id"), args)
+            rows = db.execute(text("""
+                SELECT m.id, m.delta, m.occurred_at, 'purchase' AS type, p.id AS source_id,
+                       p.number, p.supplier_name, i.unit_cost
+                FROM stock_movements m JOIN purchase_items i ON m.purchase_item_id = i.id
+                JOIN purchases p ON i.purchase_id = p.id WHERE m.product_id = :id
+                ORDER BY m.occurred_at DESC, m.id DESC LIMIT :limit OFFSET :offset
+            """), args)
+            return {**stock, "total": count, "page": page, "limit": limit,
+                    "items": [dict(row) for row in rows.mappings()]}
+    except SQLAlchemyError:
+        return unavailable()

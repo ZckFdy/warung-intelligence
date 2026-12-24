@@ -56,6 +56,19 @@ nav a[aria-current], nav a:hover { background: #e2f5eb; color: #10644e; }
 .habis { color: #a1342a; background: #ffebe6; }
 .menipis { color: #864917; background: #fff0d4; }
 .aman { color: #087650; background: #e2f8ec; }
+.paper { min-width: 0; background: white; padding: 24px; border: 1px solid #dfe6e1; border-radius: 16px; }
+.purchase-row { display: grid; grid-template-columns: 2fr 1fr 1.45fr 1fr auto; gap: 16px; align-items: end; margin: 22px 0; border-block: 1px solid #e2e8e4; padding: 22px 0; }
+.purchase-row button { padding: 12px 4px; color: #a1342a; }
+.purchase-row select { min-width: 0; width: 100%; }
+.receipt-line { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 0; border-top: 1px solid #e2e8e4; overflow-wrap: anywhere; }
+@media (max-width: 840px) {
+  .purchase-row { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  .purchase-row label:first-child { grid-column: span 2; }
+  .purchase-row button { justify-self: end; }
+  .paper { padding: 16px; }
+  nav { flex-wrap: wrap; }
+  nav a { padding: 8px 6px; font-size: 13px; }
+}
 @media (max-width: 660px) {
   .catalog table:has(.stock) { min-width: 590px; }
   .catalog th, .catalog td { padding: 12px; }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { CircleAlert, CircleCheck, Clock3, Database, RefreshCw, Server, Store } from 'lucide-react'
 import { Catalog } from './Catalog'
+import { Receiving } from './Receiving'
 import { checkHealth, type Health } from './health'
 import '@fontsource-variable/plus-jakarta-sans'
 import './style.css'
@@ -17,15 +18,17 @@ const messages = {
 }
 
 function App() {
-  const [catalog, setCatalog] = useState(location.hash === '#katalog')
+  const [route, setRoute] = useState(location.hash)
+  const catalog = route === '#katalog'
+  const receiving = route === '#barang-masuk'
   useEffect(() => {
-    const navigate = () => setCatalog(location.hash === '#katalog')
+    const navigate = () => setRoute(location.hash)
     window.addEventListener('hashchange', navigate)
     return () => window.removeEventListener('hashchange', navigate)
   }, [])
   useEffect(() => {
-    document.title = (catalog ? 'Katalog' : 'Status sistem') + ' · Warung Intelligence'
-  }, [catalog])
+    document.title = (catalog ? 'Katalog' : receiving ? 'Barang masuk' : 'Status sistem') + ' · Warung Intelligence'
+  }, [catalog, receiving])
   const [status, setStatus] = useState<Health | 'loading'>('loading')
   const [checked, setChecked] = useState('')
   const [busy, setBusy] = useState(false)
@@ -66,11 +69,12 @@ function App() {
         </div>
         <nav className="flex gap-2 text-sm font-bold">
           <a href="#katalog" aria-current={catalog ? 'page' : undefined}>Katalog</a>
-          <a href="#status" aria-current={!catalog ? 'page' : undefined}>Status sistem</a>
+          <a href="#barang-masuk" aria-current={receiving ? 'page' : undefined}>Barang masuk</a>
+          <a href="#status" aria-current={!catalog && !receiving ? 'page' : undefined}>Status sistem</a>
         </nav>
       </div>
     </header>
-    {catalog ? <Catalog/> : <main className="wrap py-9 sm:py-16">
+    {catalog ? <Catalog/> : receiving ? <Receiving/> : <main className="wrap py-9 sm:py-16">
       <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Status sistem</h1>
         <button onClick={refresh} disabled={busy} className="flex cursor-pointer items-center gap-2 rounded-xl bg-[#10644e] px-5 py-3 text-sm font-bold text-white hover:bg-[#084c3a] disabled:opacity-70">

@@ -2,7 +2,7 @@
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**Current status** — The React app checks connectivity and manages a searchable catalog of products and suppliers. Checkout and reporting are planned.
+**Current status** — The React app checks connectivity, manages a searchable catalog and records cash purchases with stock history and weighted average costs. Checkout and reporting are planned.
 
 ## Run the backend locally
 
@@ -32,7 +32,7 @@ Open [the health endpoint](http://127.0.0.1:8000/api/v1/health) or [Swagger UI](
 | HTTP 503 with `DATABASE_UNAVAILABLE` | The API responded but the database check failed. Check the connection URI and PostgreSQL service. |
 | Connection refused | Check that Uvicorn is listening on port 8000. |
 
-## Create the catalog tables
+## Create the catalog and inventory tables
 
 Open another terminal in `backend`. Set `MIGRATION_DATABASE_URL` in the shell or in the ignored file `.local/migration.env`. Use a PostgreSQL URI for the same database as the API, with a separate migration role granted `CONNECT` on the database and `USAGE, CREATE` on the public schema. Use that same role for future migrations.
 
@@ -41,13 +41,13 @@ Open another terminal in `backend`. Set `MIGRATION_DATABASE_URL` in the shell or
 .\.venv\Scripts\python.exe -m alembic current
 ```
 
-Revision `0001_catalog` creates `products`, `stock_balances` and `suppliers`. Each balance references a single product and defaults to zero quantity and cost. Product creation must insert both rows in one transaction. No sample products are inserted by the migration.
+Revision `0001_catalog` creates products, stock balances and suppliers. Revision `0002_purchases` adds request keys, purchases, purchase items and stock movements. Upgrading from the catalog preserves existing products and balances. The migrations insert no sample data.
+
+After upgrading, run [grant_catalog.sql](backend/grant_catalog.sql) and [grant_purchases.sql](backend/grant_purchases.sql) as the table owner on the same database. Replace `warung_app` in both scripts if your application login has a different name. Repeat this step if you drop and recreate the tables.
 
 For integration tests, set `TEST_POSTGRES_URL` in the test shell to a local PostgreSQL URI with permission to create databases. Run `.\.venv\Scripts\python.exe -m pytest -q`. Each integration test creates and removes its own randomly named database. Without this variable, pytest skips the database tests. Downgrading the catalog in a real database drops its tables and data.
 
 ## Catalog API
-
-After the migration, run [grant_catalog.sql](backend/grant_catalog.sql) as the table owner on the same database. Replace `warung_app` in the script if your application login has a different name. Repeat this step if you drop and recreate the tables.
 
 | Endpoint | Behavior |
 |---|---|
@@ -71,6 +71,29 @@ Send a JSON request to `POST /api/v1/products` using [Swagger UI](http://127.0.0
 ```
 
 The API trims surrounding whitespace and uppercases the code. A successful registration returns HTTP 201 with code `MI01`, quantity 0 and average cost 0. Both rows are written in one transaction. Reusing the code returns 409. Invalid fields, including an opening quantity or cost, return 422.
+
+## Receive stock
+
+On [Barang masuk](http://127.0.0.1:5173/#barang-masuk), select a supplier and one or more distinct products. Enter quantities and unit costs in whole rupiah. Save once, then open **Katalog → Riwayat stok** and select a receipt number to see the original details.
+
+| Endpoint | Behavior |
+|---|---|
+| `POST /api/v1/purchases` | Requires an `Idempotency-Key` header. Creates a receipt, updates balances and records each movement in one transaction. |
+| `GET /api/v1/purchases/{id}` | Returns the original supplier, timestamp, line items and total. |
+| `GET /api/v1/products/{id}/movements` | Returns the current balance, average unit cost and paginated movement history, newest first. |
+
+Example request using existing supplier and product IDs
+
+```json
+{
+  "supplier_id": 1,
+  "items": [{"product_id": 1, "quantity": 10, "unit_cost": 2500}]
+}
+```
+
+Use a new key for each new purchase. The first request returns 201. Repeating the same payload and key returns the original receipt with 200. Reusing the key with different data returns 409. If the response is lost, use **Kirim ulang** in the same tab. The pending request survives a reload in session storage. If the tab was closed, check stock history before starting another purchase.
+
+Starting from zero, ten units at IDR 2,500 add IDR 25,000 in inventory. Five more at IDR 2,800 bring the balance to 15 units at an average of IDR 2,600. The server locks balances in product ID order and rounds the moving average to six decimal places.
 
 ## Run the frontend
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ChevronLeft, ChevronRight, Package, Plus, Search, Truck, X } from 'lucide-react'
+import { Movements } from './Receiving'
 
 type Kind = 'products' | 'suppliers'
 type Supplier = { id: number; name: string; note: string | null }
@@ -88,6 +89,7 @@ export function Catalog() {
   const [result, setResult] = useState<Listing>()
   const [failure, setFailure] = useState(false)
   const [adding, setAdding] = useState(false)
+  const [selected, setSelected] = useState<Product>()
   const [notice, setNotice] = useState('')
   const [revision, setRevision] = useState(0)
   const product = kind === 'products'
@@ -155,7 +157,8 @@ export function Catalog() {
               <thead><tr>{(product ? ['Barang', 'Harga jual', 'Stok', 'Minimum', 'Status'] : ['Nama pemasok', 'Catatan']).map(title => <th key={title}>{title}</th>)}</tr></thead>
               <tbody>{result.items.map(item => <tr key={item.id}>
                 {'code' in item ? <>
-                  <td><strong>{item.name}</strong><div className="mt-1 text-xs text-slate-500">{item.code}{item.category && ' · ' + item.category}</div></td>
+                  <td><strong>{item.name}</strong><div className="mt-1 text-xs text-slate-500">{item.code}{item.category && ' · ' + item.category}</div>
+                    <button className="mt-2 text-emerald-800 underline" onClick={() => setSelected(item)}>Riwayat stok</button></td>
                   <td>Rp{rupiah.format(item.sale_price)}</td><td>{item.quantity} {item.unit}</td><td>{item.minimum_stock}</td>
                   <td><span className={'stock ' + item.status}>{item.status}</span></td>
                 </> : <><td><strong>{item.name}</strong></td><td className="whitespace-pre-wrap">{item.note || '—'}</td></>}
@@ -172,6 +175,7 @@ export function Catalog() {
           </div>
         </>}
     </section>
+    {selected && <Movements product={selected} close={() => setSelected(undefined)}/>}
     {adding && <EntryForm kind={kind} close={() => setAdding(false)} saved={name => {
       setAdding(false); resetFilters(); setNotice(name + ' berhasil disimpan.'); setRevision(r => r + 1)
     }}/>}
