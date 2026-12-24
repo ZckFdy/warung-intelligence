@@ -4,6 +4,29 @@ An Indonesian retail app for a family shop. Track shelf and warehouse stock, sel
 
 Sign in as Pemilik after [account setup](#local-accounts). The [local dashboard](http://127.0.0.1:5173/) reads the training database. The [practice dashboard](http://127.0.0.1:5173/#simulasi) uses separate synthetic scenarios and a December 31 stock snapshot.
 
+## H23 opening stock and local recovery
+
+Back up each database first. Upgrade each through Alembic revision `0013_opening` and run [grant_opening.sql](backend/grant_opening.sql) as the table owner after the earlier grants. Restart both API processes and Vite servers. At migration the dedicated lismatrix_practice_h22 database is marked as practice. This marker survives subsequent backups. The application login can only read it. Authentication checks the marker against the server mode and Vite sends the matching mode header. Keep separate database URLs, sessions and ports. Pre-H23 backups lack the marker. Never promote an old practice restore to main.
+
+### Enter existing inventory
+
+1. Count before selling. Import or create products first. In **Katalog / Impor Excel** download the new template. Select **Stok awal** for the second import, even if both tabs are in one file.
+2. Fill **Stok awal** from row 7 with one text code per SKU, shelf and warehouse counts in base units, positive whole rupiah cost per base unit and an optional Excel expiry date. Use zero for an empty location. Omit products with no stock. Separate expired goods. This version supports one opening batch per code. Do not combine different expiry dates.
+3. Review all pages and verify the total against physical stock and cost records. A cost at or above retail is flagged for review. Saving records a lot, a positive opening movement and the initial average cost. Four units on the shelf plus six in storage at Rp2,500 give Rp25,000 of inventory. Selling three gives Rp7,500 of cost of goods sold.
+4. The import rejects the entire file on invalid data, duplicate codes or existing inventory history. A repeat upload cannot add the same stock twice. Opening stock creates no cash event, expense, supplier debt or purchase. Future deliveries use **Barang masuk**. Opening costs cannot be edited by reimporting. Check before confirming.
+
+### Operator backup and restore
+
+From backend with the virtual environment active, configure local admin and migration URLs as described below. Install matching PostgreSQL client binaries on PATH or in backend/.local/pgsql/bin. Keep the application stopped during an actual recovery.
+
+```powershell
+python recovery.py backup main
+python recovery.py backup practice
+python recovery.py restore <trusted-dump-filename>
+```
+
+Replace the placeholder with the exact filename printed by backup. Dumps in backend/.local/backups omit session rows, but contain sensitive business records and account hashes. They are not encrypted. Restrict access and keep an encrypted offline copy separately. Only restore trusted local archives on the same cluster with the original roles available. Restore creates a fresh lismatrix_restore_* database and checks stock against movements and lots. It never replaces the active database. Check revision, store mode, totals, permissions and login before manually pointing the application and migration URLs at a verified replacement. Keep the original database until recovery is confirmed. Failed restores may leave an isolated database for investigation.
+
 ## H22 practice shop and Excel catalog import
 
 The [practice shop](http://127.0.0.1:5122/) runs separately from the [main catalog](http://127.0.0.1:5173/#katalog). Look for **LATIHAN** before experimenting. The practice server uses a dedicated PostgreSQL database and a separate session cookie. Practice data persists after restart. Use fictional records only.
@@ -17,7 +40,7 @@ Start `python practice.py serve` from backend and `npm run dev -- --mode practic
 1. Sign in as owner. Open **Katalog / Impor Excel** and download a copy of the [blank template](frontend/public/Produk-Lismatrix.xlsx). Keep filled copies outside the repository and public folder.
 2. Use **Produk** rows 7 to 5006. **Contoh** is ignored. Enter a unique text code, product name, base unit and positive whole rupiah retail price. Preserve leading zeros by entering codes and barcodes as text. Optional package and case sizes count base units. Set both wholesale fields together. Use literal values without formulas.
 3. Select the .xlsx file (up to 4 MiB). Check the row count and sample of up to five products. Fix any indicated row and select the file again. Click **Simpan** only after checking the target shop. The owner-only POST /api/v1/catalog/import accepts raw XLSX bytes and defaults to preview. With save=true it validates again and inserts all rows in one transaction. A duplicate code or barcode blocks the whole batch. Existing items are never overwritten.
-4. Initial stock and average cost are zero. Minimum stock is a reminder threshold. Record purchases separately in **Barang masuk** with quantities and cost. Do not enter fictitious purchases to represent pre-existing stock.
+4. Initial stock and average cost are zero. Minimum stock is a reminder threshold. Use the separate **Stok awal** import for existing stock and **Barang masuk** for subsequent deliveries.
 
 ## H21 supplier comparison
 
@@ -75,7 +98,7 @@ Assumptions include six packs for wholesale pricing, 80% cash probability, trans
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**Local demo · H22** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
+**Local demo · H23** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
 
 [Three-minute walkthrough and verification results](docs/demo.md) · [Synthetic forecasting experiment](ml/README.md)
 

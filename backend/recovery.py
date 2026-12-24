@@ -1,0 +1,76 @@
+"""Local operator tool. Restore trusted local dumps only into a NEW database."""
+import argparse
+from datetime import datetime, timezone
+import os
+from pathlib import Path
+import shutil
+import subprocess
+from uuid import uuid4
+
+import psycopg
+from psycopg import sql
+
+from practice import NAME, ROOT, url
+
+DIRECTORY = ROOT / ".local/backups"
+
+
+def run(tool, db, *args):
+    binary = ROOT / ".local/pgsql/bin" / (tool + ".exe")
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PG")}
+    env.update(PGHOST=db.host, PGPORT=str(db.port or 5432), PGUSER=db.username,
+               PGPASSWORD=db.password or "", PGCONNECT_TIMEOUT="5")
+    subprocess.run([str(binary) if binary.exists() else shutil.which(tool) or tool,
+                    "--no-password", "--dbname", db.database, *args], env=env, check=True)
+
+
+def backup(source, mode):
+    DIRECTORY.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    path = DIRECTORY / f"{mode}-{stamp}-{uuid4().hex[:8]}.dump"
+    partial = path.with_suffix(".partial")
+    run("pg_dump", source, "--format=custom", "--exclude-table-data=public.staff_sessions",
+        "--file", str(partial))
+    partial.rename(path)
+    print("Backup", path.name)
+    return path
+
+
+def restore(owner, path):
+    if path.parent.resolve() != DIRECTORY.resolve() or path.suffix != ".dump" or not path.is_file() or path.is_symlink():
+        raise ValueError("Choose a trusted local .dump filename")
+    admin = url(".local/admin.env", "ADMIN_DATABASE_URL")
+    if admin.port != owner.port:
+        raise ValueError("Use the same local PostgreSQL cluster")
+    target = owner.set(database="lismatrix_restore_" + uuid4().hex[:12])
+    with psycopg.connect(admin.render_as_string(hide_password=False), autocommit=True) as db:
+        db.execute(sql.SQL("CREATE DATABASE {} OWNER {}").format(
+            sql.Identifier(target.database), sql.Identifier(owner.username)))
+    print("New database", target.database)
+    run("pg_restore", target, "--exit-on-error", "--single-transaction", "--no-owner", str(path))
+    with psycopg.connect(target.render_as_string(hide_password=False)) as db:
+        result = db.execute("""
+            SELECT (SELECT version_num FROM alembic_version), (SELECT count(*) FROM products),
+                   (SELECT count(*) FROM sales), (SELECT count(*) FROM staff_sessions),
+                   (SELECT count(*) FROM products p LEFT JOIN stock_balances b ON b.product_id=p.id
+                    LEFT JOIN (SELECT product_id,sum(delta) net FROM stock_movements GROUP BY 1) m ON m.product_id=p.id
+                    LEFT JOIN (SELECT product_id,sum(shelf+warehouse) held FROM stock_lots GROUP BY 1) l ON l.product_id=p.id
+                    WHERE b.quantity IS NULL OR b.quantity<>coalesce(net,0) OR b.quantity<>coalesce(held,0))
+        """).fetchone()
+        print("Revision, products, sales, sessions, stock differences", result)
+        if not result[0] or result[3:] != (0, 0):
+            raise RuntimeError("Restore needs review")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("action", choices=["backup", "restore"])
+    parser.add_argument("source", help="main or practice for backup, trusted dump filename for restore")
+    args = parser.parse_args()
+    owner = url(".local/migration.env", "MIGRATION_DATABASE_URL")
+    if args.action == "restore":
+        restore(owner, DIRECTORY / args.source)
+    elif args.source in ("main", "practice") and owner.database != NAME:
+        backup(owner if args.source == "main" else owner.set(database=NAME), args.source)
+    else:
+        parser.error("Choose main or practice")
