@@ -2,7 +2,9 @@
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**Current status** — The React app manages a searchable catalog, cash purchases, stock history, cash checkout, operating expenses and daily reports with receipt links.
+**v0.1.0 · Local demo** — The React app manages a searchable catalog, cash purchases, stock history, cash checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. The demo has no authentication or user roles.
+
+[Three-minute walkthrough and verification results](docs/demo.md) · [Synthetic forecasting experiment](ml/README.md)
 
 ## Run the backend locally
 
@@ -157,56 +159,17 @@ npx playwright install chromium
 npx playwright test
 ```
 
-## Planned repository structure
-
-Directories are added as each feature is implemented.
-
-```text
-warung-intelligence/
-├── README.md
-├── frontend/
-│   └── src/
-│       ├── pages/           # Catalog, goods receipts, checkout and daily reports
-│       ├── components/      # Shared forms, tables and receipt views
-│       └── api/             # Typed requests to FastAPI
-├── backend/
-│   ├── app/
-│   │   ├── api/            # HTTP routes and request validation
-│   │   ├── services/       # Stock movements, sales and profit calculations
-│   │   └── db/             # PostgreSQL sessions and SQLAlchemy models
-│   ├── migrations/         # Database changes tracked with Alembic
-│   └── tests/              # Business rules and transaction tests
-├── ml/
-│   ├── data/               # Small synthetic samples for repeatable experiments
-│   ├── notebooks/          # Explore daily sales and inspect missing dates
-│   ├── src/                # Feature preparation, training and evaluation
-│   └── reports/            # Forecast errors and baseline comparisons
-├── docs/                   # Architecture, API contracts and demo instructions
-├── infra/                  # Docker and monitoring configuration
-└── .github/
-    └── workflows/          # Automated checks for pull requests
-```
-
 ## How the pieces fit together
 
 1. The cashier enters a sale in **frontend**. The screen sends the cart and cash received to the API.
 2. **backend** checks stock, records the receipt and updates inventory in one database transaction. The daily report reads the saved sale.
-3. **ml** uses a separate copy of daily sales for forecasting experiments. Checkout can run independently of model training.
-
-The first milestone covers the local checkout flow and its tests. Forecasting starts as a separate experiment. Container setup, automated checks and monitoring follow once the demo is reproducible.
+3. **ml** generates its own synthetic daily sales. Checkout runs independently of model training.
 
 ## The first demo
 
 A shop owner receives ten packs of instant noodles at IDR 2,500 each and sells three at IDR 3,500 each. The catalog shows seven packs left. The daily report shows IDR 10,500 in revenue, IDR 7,500 in COGS and IDR 3,000 in gross profit. An operating expense of IDR 1,000 brings the estimated operating result to IDR 2,000. Changing the catalog price to IDR 4,000 leaves the receipt and report unchanged.
 
-The checkout should reject an attempt to sell eight more packs without changing the receipt history or remaining stock.
-
-## Planned design
-
-- React, TypeScript and Tailwind CSS for the shop interface.
-- Python, FastAPI, SQLAlchemy, Alembic and PostgreSQL for transactions and reports.
-- Pytest for business rules and integration checks.
-- Jupyter, pandas, NumPy, Matplotlib and scikit-learn for a separate forecasting experiment.
+The API rejects an attempt to sell eight more packs without changing the receipt history or remaining stock.
 
 ## Forecasting question
 
