@@ -1,0 +1,260 @@
+{
+  "regular": {
+    "months": [
+      {
+        "receipts": 885,
+        "revenue": 35023300,
+        "cogs": 28420900,
+        "expenses": 693000
+      },
+      {
+        "receipts": 812,
+        "revenue": 30422700,
+        "cogs": 24606800,
+        "expenses": 635000
+      },
+      {
+        "receipts": 914,
+        "revenue": 36808400,
+        "cogs": 29888100,
+        "expenses": 708000
+      },
+      {
+        "receipts": 872,
+        "revenue": 31897200,
+        "cogs": 25906600,
+        "expenses": 681000
+      },
+      {
+        "receipts": 911,
+        "revenue": 35329800,
+        "cogs": 28720600,
+        "expenses": 705000
+      },
+      {
+        "receipts": 952,
+        "revenue": 39938200,
+        "cogs": 32395600,
+        "expenses": 654000
+      },
+      {
+        "receipts": 969,
+        "revenue": 38924700,
+        "cogs": 31649700,
+        "expenses": 683000
+      },
+      {
+        "receipts": 914,
+        "revenue": 34700300,
+        "cogs": 28201800,
+        "expenses": 661000
+      },
+      {
+        "receipts": 906,
+        "revenue": 37423900,
+        "cogs": 30283900,
+        "expenses": 654000
+      },
+      {
+        "receipts": 942,
+        "revenue": 38225400,
+        "cogs": 31133200,
+        "expenses": 708000
+      },
+      {
+        "receipts": 898,
+        "revenue": 35655600,
+        "cogs": 28977000,
+        "expenses": 593000
+      },
+      {
+        "receipts": 975,
+        "revenue": 37272200,
+        "cogs": 30134000,
+        "expenses": 693000
+      }
+    ],
+    "low": 549,
+    "reminders": [
+      {
+        "name": "Indomie Mi goreng 70 g",
+        "left": 0,
+        "cost": 3400
+      },
+      {
+        "name": "Demo 02 Wafer 75 g",
+        "left": 0,
+        "cost": 3600
+      },
+      {
+        "name": "Demo 14 Air mineral 330 ml",
+        "left": 0,
+        "cost": 4300
+      },
+      {
+        "name": "Demo 00 Teh 330 ml",
+        "left": 0,
+        "cost": 3900
+      },
+      {
+        "name": "Demo 01 Mi goreng 70 g",
+        "left": 0,
+        "cost": 2900
+      },
+      {
+        "name": "Demo 11 Mi goreng 80 g",
+        "left": 0,
+        "cost": 3100
+      },
+      {
+        "name": "Demo 19 Mi soto 90 g",
+        "left": 0,
+        "cost": 3900
+      },
+      {
+        "name": "Demo 05 Mi kari 80 g",
+        "left": 0,
+        "cost": 3000
+      },
+      {
+        "name": "Demo 10 Bihun 70 g",
+        "left": 0,
+        "cost": 2700
+      },
+      {
+        "name": "Demo 17 Beras 1000 g",
+        "left": 0,
+        "cost": 11400
+      }
+    ]
+  },
+  "volume": {
+    "months": [
+      {
+        "receipts": 8562,
+        "revenue": 320708700,
+        "cogs": 259691000,
+        "expenses": 675000
+      },
+      {
+        "receipts": 7548,
+        "revenue": 294814900,
+        "cogs": 238436600,
+        "expenses": 575000
+      },
+      {
+        "receipts": 8506,
+        "revenue": 326853200,
+        "cogs": 264356200,
+        "expenses": 662000
+      },
+      {
+        "receipts": 8482,
+        "revenue": 323458000,
+        "cogs": 262025300,
+        "expenses": 686000
+      },
+      {
+        "receipts": 8476,
+        "revenue": 329736300,
+        "cogs": 267593600,
+        "expenses": 728000
+      },
+      {
+        "receipts": 7941,
+        "revenue": 310840600,
+        "cogs": 251941800,
+        "expenses": 680000
+      },
+      {
+        "receipts": 8560,
+        "revenue": 324700800,
+        "cogs": 263233200,
+        "expenses": 704000
+      },
+      {
+        "receipts": 8540,
+        "revenue": 326444200,
+        "cogs": 264368800,
+        "expenses": 742000
+      },
+      {
+        "receipts": 8176,
+        "revenue": 315029600,
+        "cogs": 255331800,
+        "expenses": 607000
+      },
+      {
+        "receipts": 8443,
+        "revenue": 325819800,
+        "cogs": 263825800,
+        "expenses": 702000
+      },
+      {
+        "receipts": 8210,
+        "revenue": 310825300,
+        "cogs": 251782800,
+        "expenses": 707000
+      },
+      {
+        "receipts": 8556,
+        "revenue": 333012100,
+        "cogs": 270158300,
+        "expenses": 779000
+      }
+    ],
+    "low": 1186,
+    "reminders": [
+      {
+        "name": "Sunsilk Sampo 100 ml",
+        "left": 0,
+        "cost": 8500
+      },
+      {
+        "name": "Rinso Detergen cair 800 ml",
+        "left": 0,
+        "cost": 13900
+      },
+      {
+        "name": "Demo 05 Keripik 100 g",
+        "left": 0,
+        "cost": 4600
+      },
+      {
+        "name": "Demo 07 Keripik 150 g",
+        "left": 0,
+        "cost": 6000
+      },
+      {
+        "name": "Demo 11 Keripik 25 g",
+        "left": 0,
+        "cost": 1400
+      },
+      {
+        "name": "Demo 13 Keripik 50 g",
+        "left": 0,
+        "cost": 3000
+      },
+      {
+        "name": "Demo 03 Biskuit 50 g",
+        "left": 0,
+        "cost": 3000
+      },
+      {
+        "name": "Demo 12 Biskuit 50 g",
+        "left": 0,
+        "cost": 2200
+      },
+      {
+        "name": "Demo 17 Biskuit 75 g",
+        "left": 0,
+        "cost": 3500
+      },
+      {
+        "name": "Demo 01 Wafer 25 g",
+        "left": 0,
+        "cost": 1500
+      }
+    ]
+  }
+}

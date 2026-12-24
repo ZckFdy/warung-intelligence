@@ -1,4 +1,5 @@
 .venv/
+/simulation/output/
 .env
 .env.*
 !/backend/.env.example

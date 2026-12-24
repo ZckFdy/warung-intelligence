@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { CircleAlert, CircleCheck, Clock3, Database, RefreshCw, Server, Store } from 'lucide-react'
 import { Catalog } from './Catalog'
+import { Dashboard } from './Dashboard'
 import { Cashier } from './Cashier'
 import { Finance } from './Finance'
 import { Receiving } from './Receiving'
@@ -22,6 +23,7 @@ const messages = {
 function App() {
   const [route, setRoute] = useState(location.hash)
   const cashier = route === '#kasir'
+  const dashboard = !route || route === '#dashboard'
   const catalog = route === '#katalog'
   const finance = route === '#keuangan'
   const receiving = route === '#barang-masuk'
@@ -31,8 +33,8 @@ function App() {
     return () => window.removeEventListener('hashchange', navigate)
   }, [])
   useEffect(() => {
-    document.title = (finance ? 'Keuangan' : cashier ? 'Kasir' : catalog ? 'Katalog' : receiving ? 'Barang masuk' : 'Status sistem') + ' · Warung Intelligence'
-  }, [cashier, catalog, receiving, finance])
+    document.title = (dashboard ? 'Dashboard' : finance ? 'Keuangan' : cashier ? 'Kasir' : catalog ? 'Katalog' : receiving ? 'Barang masuk' : 'Status sistem') + ' · Lismatrix'
+  }, [dashboard, cashier, catalog, receiving, finance])
   const [status, setStatus] = useState<Health | 'loading'>('loading')
   const [checked, setChecked] = useState('')
   const [busy, setBusy] = useState(false)
@@ -49,10 +51,13 @@ function App() {
   }
 
   useEffect(() => {
+    if (dashboard) return
     refresh()
     const timer = setInterval(refresh, REFRESH_SECONDS * 1000)
     return () => clearInterval(timer)
-  }, [])
+  }, [dashboard])
+
+  if (dashboard) return <Dashboard/>
 
   const healthy = status === 'healthy'
   const warning = !healthy && status !== 'loading'
@@ -68,10 +73,11 @@ function App() {
     <header className="border-b border-[#e2e8e4] bg-white">
       <div className="wrap flex min-h-19 flex-wrap items-center justify-between gap-3 py-3">
         <div className="flex items-center gap-3 text-lg font-extrabold tracking-tight">
-          <span className="rounded-xl bg-[#10644e] p-2 text-white"><Store size={23}/></span>
-          Warung Intelligence
+          <span className="rounded-xl bg-[#c91830] p-2 text-white"><Store size={23}/></span>
+          Lismatrix
         </div>
         <nav className="flex gap-2 text-sm font-bold">
+          <a href="#dashboard">Dashboard</a>
           <a href="#kasir" aria-current={cashier ? 'page' : undefined}>Kasir</a>
           <a href="#katalog" aria-current={catalog ? 'page' : undefined}>Katalog</a>
           <a href="#barang-masuk" aria-current={receiving ? 'page' : undefined}>Barang masuk</a>

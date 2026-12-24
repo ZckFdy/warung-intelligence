@@ -1,4 +1,23 @@
-# Warung Intelligence
+# Lismatrix
+
+The [local dashboard](http://127.0.0.1:5173/) uses a bundled synthetic summary. Run the [frontend](#run-the-frontend) to explore it without PostgreSQL. Select a month or tap a bar to compare revenue and cost of goods sold. Stock is a December 31 snapshot. Other screens use the local API and do not update this practice dashboard.
+
+[Mobile retail roadmap](docs/lismatrix.md) · [Simulation generator](simulation/generate.py)
+
+## Rebuild the practice data
+
+From the repository root with Python 3.12, run
+
+```powershell
+python simulation/generate.py
+python -m unittest discover -s simulation
+```
+
+This replaces the generated CSVs under ignored `simulation/output/` and the tracked `frontend/src/simulation.json`. Keep personal files elsewhere. The generator uses no database connection. Tests reconcile receipt lines, prices, totals, monthly costs and balances.
+
+Both scenarios use 5,000 synthetic SKUs and a full 2026 calendar year from 07:00 to 22:00 WIB. Regular averages 30 receipts per day (10,950 total). Volume contains 100,000 separate receipts for planned performance testing. No database load test has been performed. Most labels are fictional. Familiar brand names are illustrative and sizes and prices are invented.
+
+Assumptions include six packs for wholesale pricing, 80% cash probability, transfer otherwise, automatic replenishment in lots of 24 and up to eight packs on the shelf. Stock of five or less triggers a reminder. These are demonstration rules only. Credit, loose goods and withdrawals are deferred.
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
@@ -147,7 +166,7 @@ npm ci
 npm run dev
 ```
 
-Open [the local status page](http://127.0.0.1:5173/). Vite forwards requests under `/api` to FastAPI on port 8000. The page checks every 15 seconds and on demand. Each request has a 10-second timeout. If FastAPI cannot be reached, the database status remains unknown.
+Open [the local status page](http://127.0.0.1:5173/#status). Vite forwards requests under `/api` to FastAPI on port 8000. The page checks every 15 seconds and on demand. Each request has a 10-second timeout. If FastAPI cannot be reached, the database status remains unknown.
 
 Open [the catalog](http://127.0.0.1:5173/#katalog) to register products and suppliers. Search by product name or code, filter by stock status, or search suppliers by name. If upgrading from the product registration API, rerun `backend/grant_catalog.sql` as the catalog owner to grant the new permissions.
 
