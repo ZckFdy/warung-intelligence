@@ -1,3 +1,4 @@
+import { Scanner } from './Scanner'
 import { apiFetch } from './shop'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ChevronLeft, ChevronRight, Package, Plus, Search, Truck, X } from 'lucide-react'
@@ -8,7 +9,7 @@ type Kind = 'products' | 'suppliers'
 type Supplier = { id: number; name: string; note: string | null }
 type Product = import("./units").Units & {
   id: number; name: string; code: string; category: string | null; unit: string
-  warehouse: number; available: number; soon: number; expired: number
+  barcode?: string | null; warehouse: number; available: number; soon: number; expired: number
   sale_price: number; minimum_stock: number; quantity: number; status: string
 }
 type Listing = { items: (Product | Supplier)[]; total: number; limit: number }
@@ -21,6 +22,7 @@ function EntryForm({ kind, close, saved, editing }: {
   const dialog = useRef<HTMLDialogElement>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [barcode, setBarcode] = useState(editing?.barcode ?? '')
   const [unit, setUnit] = useState(editing?.unit ?? '')
   const product = kind === 'products'
   useEffect(() => { dialog.current?.showModal() }, [])
@@ -34,11 +36,12 @@ function EntryForm({ kind, close, saved, editing }: {
       pack_size: Number(fields.pack_size || 0), case_size: Number(fields.case_size || 0),
     }
     const payload = editing ? {
+      ...(barcode.trim() !== (editing.barcode || '') ? { barcode: barcode.trim() || null } : {}),
       ...(sizes.pack_size !== (editing.pack_size || 0) ? { pack_size: sizes.pack_size } : {}),
       ...(sizes.case_size !== (editing.case_size || 0) ? { case_size: sizes.case_size } : {}),
       sale_price: Number(fields.sale_price), minimum_stock: Number(fields.minimum_stock),
     } : product ? {
-      ...fields, ...sizes, sale_price: Number(fields.sale_price), minimum_stock: Number(fields.minimum_stock),
+      ...fields, ...sizes, barcode: barcode.trim() || null, sale_price: Number(fields.sale_price), minimum_stock: Number(fields.minimum_stock),
       category: fields.category || null,
     } : { ...fields, note: fields.note || null }
     setBusy(true)
@@ -72,6 +75,11 @@ function EntryForm({ kind, close, saved, editing }: {
         {product && !editing && <label>Kode barang<input required name="code" placeholder="MI01" pattern=".*\S.*"/></label>}
         {!editing && <label>Nama {labels[kind]}<input required name="name" pattern=".*\S.*" placeholder={product ? 'Mi Instan' : 'Toko Jaya'}/></label>}
         {product ? <>
+          <div className="flex items-end gap-2">
+            <label className="grow">Barcode (opsional)<input value={barcode} maxLength={64}
+              placeholder="Pindai atau ketik" onChange={e => setBarcode(e.target.value)}/></label>
+            <Scanner onCode={setBarcode}/>
+          </div>
           {!editing && <div className="grid grid-cols-2 gap-3">
             <label>Kategori (opsional)<input name="category" placeholder="Makanan"/></label>
             <label>Satuan<input required name="unit" value={unit} onChange={e => setUnit(e.target.value)} pattern=".*\S.*" placeholder="bungkus"/></label>
@@ -102,6 +110,7 @@ function EntryForm({ kind, close, saved, editing }: {
 
 export function Catalog() {
   const [kind, setKind] = useState<Kind>('products')
+  const [exact, setExact] = useState(false)
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('')
   const [page, setPage] = useState(1)
@@ -121,7 +130,7 @@ export function Catalog() {
     setFailure(false)
     setResult(undefined)
     const timer = setTimeout(async () => {
-      const params = new URLSearchParams({ q: query.trim(), page: String(page) })
+      const params = new URLSearchParams({ [exact ? 'barcode' : 'q']: query.trim(), page: String(page) })
       if (expiry) params.set('expiry', expiry)
       if (status) params.set('status', status)
       try {
@@ -136,9 +145,10 @@ export function Catalog() {
       }
     }, 200)
     return () => { clearTimeout(timer); controller.abort() }
-  }, [kind, query, status, expiry, page, revision])
+  }, [kind, query, status, expiry, page, revision, exact])
 
   function resetFilters() {
+    setExact(false)
     setQuery('')
     setStatus('')
     setExpiry('')
@@ -165,8 +175,9 @@ export function Catalog() {
         <div className="relative grow">
           <Search className="absolute top-3 left-3 text-slate-500" size={18}/>
           <input type="search" aria-label={searchLabel} placeholder={searchLabel} value={query}
-            onChange={e => { setQuery(e.target.value); setPage(1); setNotice('') }}/>
+            onChange={e => { setExact(false); setQuery(e.target.value); setPage(1); setNotice('') }}/>
         </div>
+        {product && <Scanner onCode={value => { resetFilters(); setExact(true); setQuery(value) }}/>}
         {product && <select aria-label="Kedaluwarsa" value={expiry} onChange={e => { setExpiry(e.target.value); setPage(1) }}>
           <option value="">Semua tanggal</option><option value="soon">Dalam 30 hari</option>
           <option value="expired">Sudah kedaluwarsa</option>
@@ -186,6 +197,7 @@ export function Catalog() {
               <tbody>{result.items.map(item => <tr key={item.id}>
                 {'code' in item ? <>
                   <td><strong>{item.name}</strong><div className="mt-1 text-xs text-slate-500">{item.code}{item.category && ' · ' + item.category}</div>
+                    {item.barcode && <div className="text-xs text-slate-600">{item.barcode}</div>}
                     <button className="mt-2 text-brand underline" onClick={() => setSelected(item)}>Riwayat stok</button>
                     <button className="block text-brand underline" onClick={() => setLocations(item)}>Rak dan gudang</button></td>
                   <td>Rp{rupiah.format(item.sale_price)}<button className="mt-1 block text-brand underline" onClick={() => setEditing(item)}>Ubah harga</button></td><td><span>{item.quantity} {item.unit}</span>

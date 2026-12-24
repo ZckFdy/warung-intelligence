@@ -1,0 +1,83 @@
+import { test, expect } from './owner'
+
+test('camera decodes EAN-13 locally, stops and searches an exact barcode', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: async () => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 480
+      canvas.height = 240
+      const ctx = canvas.getContext('2d')!
+      // EAN-13 4006381333931, left parity LGLLGG.
+      const bars = '101 0001101 0100111 0101111 0111101 0001001 0110011 01010 1000010 1000010 1000010 1110100 1000010 1100110 101'.replaceAll(' ', '')
+      const stream = canvas.captureStream(10)
+      function draw() {
+        ctx.fillStyle = 'white'
+        ctx.fillRect(0, 0, 480, 240)
+        ctx.fillStyle = 'black'
+        for (let i = 0; i < bars.length; i++) if (bars[i] === '1') ctx.fillRect(50 + 4 * i, 20, 4, 200)
+        if (stream.active) requestAnimationFrame(draw)
+        else document.body.dataset.camera = 'stopped'
+      }
+      draw()
+      return stream
+    } })
+  })
+  await page.route('**/api/v1/products?*', route => {
+    const barcode = new URL(route.request().url()).searchParams.get('barcode')
+    const items = barcode === '4006381333931' ? [{ id: 1, code: 'MI', name: 'Mi Demo', quantity: 5, sale_price: 3500, unit: 'pcs' }] : []
+    return route.fulfill({ json: { items, total: items.length } })
+  })
+  await page.goto('/#kasir')
+  await page.getByText('Pindai').click()
+  await expect(page.getByLabel('Cari barang')).toHaveValue('4006381333931', { timeout: 12000 })
+  await expect(page.locator('body')).toHaveAttribute('data-camera', 'stopped')
+  await expect(page.getByRole('button', { name: /Mi Demo/ })).toBeVisible()
+  await expect(page.getByText('Pilih barang untuk memulai transaksi.')).toBeVisible()
+})
+
+test('camera denial leaves manual entry available', async ({ page }) => {
+  await page.route('**/api/v1/products?*', route => route.fulfill({ json: { items: [], total: 0 } }))
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: async () => { throw new Error() } })
+  })
+  await page.goto('/#katalog')
+  await page.getByText('Tambah barang', { exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Tambah barang' })
+  await dialog.getByText('Pindai').click()
+  await expect(page.getByText(/Kamera tidak dapat dibuka/)).toBeVisible()
+  await page.getByLabel('Tutup kamera').click()
+  await dialog.getByLabel('Barcode (opsional)').fill('00123')
+  await expect(dialog.getByLabel('Barcode (opsional)')).toHaveValue('00123')
+})
+
+test('share, copy and print only the saved sale without posting again', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', { value: async ({ text }: ShareData) => { document.body.dataset.shared = text } })
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (s: string) => { document.body.dataset.copied = s } } })
+    window.open = () => ({ document: document.implementation.createHTMLDocument(),
+      addEventListener() {}, print() { document.body.dataset.printed = this.document.body.textContent! } } as Window)
+  })
+  let writes = 0
+  await page.route('**/api/v1/products?*', route => route.fulfill({ json: { items: [
+    { id: 1, code: 'MI', name: 'Mi Demo', quantity: 5, sale_price: 3500, unit: 'pcs' },
+  ], total: 1 } }))
+  await page.route('**/api/v1/sales', route => {
+    writes++
+    return route.fulfill({ json: { number: 'PJ-1', occurred_at: '2026-12-25T12:00:00Z', total: 3500, paid: 5000,
+      change_due: 1500, items: [{ product_id: 1, name: 'Mi Demo', unit: 'pcs', quantity: 1, unit_price: 3500, subtotal: 3500 }] } })
+  })
+  await page.goto('/#kasir')
+  await page.getByRole('button', { name: /Mi Demo/ }).click()
+  await page.getByLabel('Uang tunai').fill('5000')
+  await page.getByText('Bayar', { exact: true }).click()
+  for (const name of ['Bagikan struk', 'Salin', 'Cetak']) await page.getByRole('button', { name, exact: true }).click()
+  const result = await page.evaluate(() => ({ ...document.body.dataset }))
+  expect(result.shared).toContain('PJ-1')
+  expect(result.shared).toContain('Rp1.500')
+  expect(result.shared).toEqual(result.copied)
+  expect(result.shared).toEqual(result.printed)
+  expect(result.shared!.split('\n').every(line => line.length <= 32)).toBeTruthy()
+  expect(writes).toBe(1)
+})
