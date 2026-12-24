@@ -89,6 +89,20 @@ Upgrade to revision `0005_auth` and run [grant_auth.sql](backend/grant_auth.sql)
 
 ## Catalog API
 
+### Android scanning and thermal receipts
+
+Run Alembic through `0008_barcode` and apply [grant_barcode.sql](backend/grant_barcode.sql) as migration owner after prior grants. Run `npm ci` in frontend. Existing products start with a blank barcode. In Katalog use **Tambah barang** or **Ubah harga** to scan or enter one unique retail barcode per SKU. Clear the field to unlink a barcode. Internal product codes are unchanged.
+
+For a local Android test, keep the laptop servers running on loopback. Use a trusted laptop and a USB data cable. Enable USB debugging on the phone, approve the laptop and use [Android platform tools](https://developer.android.com/develop/ui/views/layout/webapps/access-local-server). Run the following command from the repository root in PowerShell.
+
+```powershell
+.\tools\android-usb.ps1
+```
+
+Open `http://localhost:5173` in Chrome on the phone. Sign in, tap **Pindai** and grant camera access. The camera reads EAN-13, EAN-8 and supported Code 128 text locally. Use the same printed barcode at registration and checkout. Scanned searches match the barcode exactly. Confirm the product before adding it. Manual entry works without the camera. After testing, sign out and run `.\tools\android-usb.ps1 -Disconnect`, then turn off USB debugging.
+
+Pair the printer with Android and verify a test print in [Thermer by Mate Technologies](https://play.google.com/store/apps/details?id=mate.bluetoothprint). On a saved receipt choose **Pratinjau dan ukuran kertas**. Start with 32 characters (58 mm) or choose 48 (80 mm). These are text presets, not guaranteed printer measurements. Use **Bagikan struk** and select the printer app if available. Otherwise use **Salin** and paste the text into the app in a fixed-width font. **Cetak** opens the browser print dialog. Reprinting never resubmits a sale. Only share sample data during testing. Bluetooth pairing, paper width and physical print quality require device verification.
+
 Kasir and Barang masuk request 20 products at a time. Search waits for 250 ms of typing inactivity and cancels obsolete requests. An exact code comes first. For selected products use repeated IDs, e.g. `GET /api/v1/products?ids=1&ids=5000&limit=100` with up to 100 IDs per request. The checkout API still checks prices and quantities inside the transaction.
 
 With the disposable database setup above, run `python -m pytest tests/test_volume.py -q -s` in backend with its virtual environment active. The check loads 5,000 fictional products and compares the first page with a full walk of 50 pages using the helper account. One local run measured 3,365 versus 815,440 bytes of JSON, excluding headers. The corresponding 0.062 and 3.390 seconds include FastAPI TestClient and PostgreSQL. These numbers measure different amounts of work and do not predict phone or network latency.
