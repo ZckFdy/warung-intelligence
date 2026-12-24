@@ -1,0 +1,120 @@
+from datetime import timedelta
+from pathlib import Path
+
+import psycopg
+import pytest
+from alembic import command
+from alembic.config import Config
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+pytestmark = pytest.mark.usefixtures("owner_api")
+client = TestClient(app)
+
+
+@pytest.fixture
+def shop(empty_database, monkeypatch):
+    command.upgrade(Config(str(Path(__file__).resolve().parents[1] / "alembic.ini")), "head")
+    monkeypatch.setenv("DATABASE_URL", empty_database)
+    assert client.post("/api/v1/suppliers", json={"name": "Demo"}).status_code == 201
+    with psycopg.connect(empty_database) as db:
+        today = db.execute("SELECT (now() AT TIME ZONE 'Asia/Jakarta')::date").fetchone()[0]
+    return empty_database, today
+
+
+def post(path, key, **body):
+    res = client.post("/api/v1/" + path, headers={"Idempotency-Key": key}, json=body)
+    assert res.status_code == 201, res.text
+    return res.json()
+
+
+def stock(code, price=25000, **extra):
+    product = post("products", code, name=code, code=code, unit="pcs", sale_price=3500, case_size=10)
+    pid = product["id"]
+    post("purchases", "buy" + code, supplier_id=1, items=[dict(product_id=pid, quantity=1,
+         package=dict(unit="dus", factor=10), unit_cost=price, **extra)])
+    return pid
+
+
+def sell(pid, qty, key):
+    post("sales", key, paid=qty * 3500, items=[dict(product_id=pid, quantity=qty, expected_price=3500)])
+
+
+def read(**params):
+    result = client.get("/api/v1/restock", params=params)
+    assert result.status_code == 200, result.text
+    return result.json()
+
+
+def test_budget_priorities_and_filters(shop):
+    a = stock("MI")
+    b = stock("TEH", 12000)
+    stock("BARU")
+    sell(a, 10, "empty")
+    sell(b, 8, "low")
+    result = read(budget=37000, horizon=2)
+    assert result["estimated"] == 74000
+    # The most urgent SKU gets one full case, then the cheaper one also fits.
+    assert [i["buy"] for i in result["items"]] == [1, 1, 0]
+    assert result["remaining"] == 0 and result["spent"] == 37000
+    assert read(budget=12000, horizon=2, group="buy")["items"][0]["code"] == "TEH"
+    assert read(budget=25000, q="teh")["items"][0]["buy"] == 0
+    assert read(budget=0)["spent"] == 0
+    assert read(group="unknown")["items"][0]["coverage"] is None
+    assert read(group="needed")["total"] == 2
+    assert client.get("/api/v1/products/2/movements").json()["quantity"] == 2
+
+
+def test_history_expiry_and_days_with_sales(shop):
+    uri, today = shop
+    pid = stock("MI")
+    stock("OLD")
+    stock("PAST", location="warehouse", expires_on=str(today))
+    for day in range(7):
+        sell(pid, 1, "day" + str(day))
+    with psycopg.connect(uri) as db:
+        db.execute("UPDATE purchases SET occurred_at=occurred_at-interval '35 days'")
+        db.execute("UPDATE sales SET occurred_at=occurred_at-(id-1)*interval '1 day'")
+    result = read()
+    assert result["counts"]["dead"] == result["counts"]["fast"] == 1
+    assert read(group="dead")["items"][0]["code"] == "OLD"
+    assert read(q="past")["items"][0]["expired"] == 10
+    assert read(group="fast")["items"][0]["coverage"] == pytest.approx(90/7)
+    near = stock("SOON", expires_on=str(today + timedelta(days=1)))
+    sell(near, 2, "near")
+    item = read(q="soon")["items"][0]
+    assert (item["usable"], item["at_risk"], item["coverage"], item["need"]) == (8, 6, 1, 12)
+
+
+def test_catalog_pagination_preserves_whole_budget(shop):
+    uri, _ = shop
+    pid = stock("MI")
+    sell(pid, 10, "sold")
+    with psycopg.connect(uri) as db:
+        db.execute("""
+            WITH products_added AS (
+                INSERT INTO products(code, name, unit, sale_price)
+                SELECT 'SKU' || n, 'Demo ' || n, 'pcs', 5000 FROM generate_series(1,4999) n
+                RETURNING id
+            )
+            INSERT INTO stock_balances(product_id) SELECT id FROM products_added
+        """)
+    first = read(budget=25000)
+    last = read(budget=25000, page=250)
+    assert first["total"] == last["total"] == 5000
+    assert first["spent"] == last["spent"] == 25000
+    assert len(first["items"]) == len(last["items"]) == 20
+    assert first["items"][0]["code"] == "MI"
+    assert not {p["id"] for p in first["items"]}.intersection(p["id"] for p in last["items"])
+    assert read(q="SKU4999")["total"] == 1
+
+
+def test_zero_cost_and_limits(shop):
+    assert read()["items"] == []
+    pid = stock("FREE", 0)
+    sell(pid, 10, "free")
+    result = read()
+    assert result["unresolved"] == 1 and result["items"][0]["buy"] == 0
+    for bad in ["budget=-1", "horizon=0", "horizon=91", "group=x", "page=0"]:
+        assert client.get("/api/v1/restock?" + bad).status_code == 422
