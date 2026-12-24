@@ -1,0 +1,41 @@
+/* Hallmark · shape: app screen · theme: Lismatrix · scope: app · v2.0.0 */
+/* Keep estimated and affordable packs aligned with the inventory count. */
+.overview .restock-link {
+  display:inline-flex; align-items:center; gap:8px; min-height:44px; justify-content:center;
+  padding:8px 16px; color:var(--db-paper); background:var(--color-brand); border-radius:12px;
+}
+.overview .restock-link:hover { background:var(--db-ink); text-decoration:none }
+.supply-controls,.supply-search {
+  display:grid; gap:12px; align-items:end; margin:16px 0;
+  grid-template-columns:minmax(120px,1fr) minmax(160px,2fr) auto;
+}
+.supply-controls { margin-bottom:24px; max-width:720px }
+.supply-search { grid-template-columns:minmax(200px,1fr) minmax(140px,2fr) auto }
+.supply button { min-height:44px; padding-inline:16px }
+.supply summary { cursor:pointer; list-style:none }
+.supply summary::-webkit-details-marker { display:none }
+.supply summary:hover,.supply summary:active { background:var(--color-blush) }
+.supply-head,.supply-item summary {
+  display:grid; align-items:center; gap:12px; padding:16px 8px;
+  grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,1fr))
+}
+.supply-head { color:var(--db-muted); font-size:13px }
+.supply-item { border-top:1px solid var(--db-line) }
+.supply-item small { display:block; color:var(--db-muted); font-size:13px; margin-top:4px }
+.supply-head span:last-child { text-align:right; padding-right:24px }
+.supply-item summary span:last-child { display:flex; align-items:center; justify-content:flex-end; gap:8px; color:var(--color-brand) }
+.supply-item[open] svg { transform:rotate(180deg) }
+.supply-detail { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; background:var(--color-blush); padding:16px; border-radius:12px; margin-bottom:12px }
+.supply-detail p { margin-top:4px }
+.supply-method { padding:16px 0 }
+.supply-method summary { font-weight:700; color:var(--color-brand); padding:12px 0 }
+.supply-method p { max-width:76ch }
+@media(max-width:760px) {
+  .supply-controls,.supply-search { grid-template-columns:minmax(0,1fr) minmax(0,1.25fr); gap:8px }
+  .supply-controls button,.supply-search select { grid-column:1/-1 }
+  .supply-search { grid-template-columns:minmax(0,1fr) auto }
+  .supply-head { display:none }
+  .supply-item summary { grid-template-columns:repeat(2,minmax(0,1fr)); padding:16px 0 }
+  .supply-item summary span:nth-child(2) { text-align:right }
+  .supply-detail { grid-template-columns:1fr }
+}

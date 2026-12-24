@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { CircleAlert, CircleCheck, Clock3, Database, RefreshCw, Server, Store, Boxes, ChartColumn, Wallet, Activity, Truck, ShoppingBasket } from 'lucide-react'
 import { Catalog } from './Catalog'
 import { Session, Account, type Role } from './Session'
+import { Restock } from './Restock'
 import { Dashboard } from './Overview'
 import { Dashboard as Simulation } from './Dashboard'
 import { Cashier } from './Cashier'
@@ -50,8 +51,9 @@ function App({ role }: { role: Role }) {
     if (hash !== route) location.replace(route)
   }, [hash, route])
   const cashier = route === '#kasir'
+  const restock = route === '#restock'
   const simulation = route === '#simulasi'
-  const dashboard = !route || route === '#dashboard' || simulation
+  const dashboard = !route || route === '#dashboard' || simulation || restock
   const catalog = route === '#katalog'
   const finance = route === '#keuangan'
   const receiving = route === '#barang-masuk'
@@ -61,8 +63,8 @@ function App({ role }: { role: Role }) {
     return () => window.removeEventListener('hashchange', navigate)
   }, [])
   useEffect(() => {
-    document.title = (dashboard ? 'Dashboard' : finance ? 'Keuangan' : cashier ? 'Kasir' : catalog ? 'Katalog' : receiving ? 'Barang masuk' : 'Status sistem') + ' · Lismatrix'
-  }, [dashboard, cashier, catalog, receiving, finance])
+    document.title = (restock ? 'Rencana belanja' : dashboard ? 'Dashboard' : finance ? 'Keuangan' : cashier ? 'Kasir' : catalog ? 'Katalog' : receiving ? 'Barang masuk' : 'Status sistem') + ' · Lismatrix'
+  }, [dashboard, cashier, catalog, receiving, finance, restock])
   const [status, setStatus] = useState<Health | 'loading'>('loading')
   const [checked, setChecked] = useState('')
   const [busy, setBusy] = useState(false)
@@ -99,7 +101,7 @@ function App({ role }: { role: Role }) {
 
   return <div className="store-app">
     <Navigation role={role} route={dashboard ? 'dashboard' : route.slice(1)}/>
-    {simulation ? <Simulation/> : dashboard ? <Dashboard/> : finance ? <Finance/> : cashier ? <Cashier role={role}/> : catalog ? <Catalog/> : receiving ? <Receiving/> : <main className="wrap py-9 sm:py-16">
+    {restock ? <Restock/> : simulation ? <Simulation/> : dashboard ? <Dashboard/> : finance ? <Finance/> : cashier ? <Cashier role={role}/> : catalog ? <Catalog/> : receiving ? <Receiving/> : <main className="wrap py-9 sm:py-16">
       <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Status sistem</h1>
         <button onClick={refresh} disabled={busy} className="primary text-sm font-bold disabled:opacity-70">

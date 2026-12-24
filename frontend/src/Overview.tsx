@@ -134,7 +134,8 @@ export function Dashboard() {
     return () => { active = false }
   }, [period, anchor, revision])
   return <main className="overview">
-    <header className="db-line"><h1>Dashboard</h1><a href="#simulasi">Buka simulasi</a></header>
+    <header className="db-line"><h1>Dashboard</h1><div className="db-line"><a href="#simulasi">Buka simulasi</a>
+      <a className="restock-link" href="#restock">Rencana belanja</a></div></header>
     <div className="db-line db-tools">
       <div className="db-tabs">{(Object.keys(periods) as Period[]).map(k =>
         <button key={k} aria-pressed={period === k} onClick={() => setPeriod(k)}>{periods[k]}</button>)}</div>

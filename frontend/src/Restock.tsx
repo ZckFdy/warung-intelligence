@@ -1,0 +1,135 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { ChevronDown, ShoppingBasket } from 'lucide-react'
+import { money, read } from './shop'
+import './restock.css'
+
+const groups = {
+  all: 'Semua produk', needed: 'Perlu dibeli', buy: 'Daftar belanja',
+  fast: 'Cepat laku', slow: 'Lambat laku', dead: 'Stok mati', unknown: 'Data terbatas',
+}
+type Group = keyof typeof groups
+type Item = {
+  id: number; code: string; name: string; unit: string; speed: Group
+  active: number; sold: number; days: number; usable: number; shelf: number
+  expired: number; at_risk: number; minimum: number; coverage: number | null
+  target: number; need: number; packs: number; factor: number; pack_unit: string
+  price: number | null; issue: string | null; cost: number | null; buy: number; spend: number
+}
+type Plan = {
+  today: string; horizon: number; budget: number | null; counts: Record<Group, number>
+  estimated: number; spent: number; unresolved: number; remaining: number | null
+  total: number; page: number; limit: number; items: Item[]
+}
+const format = (n: number) => n.toLocaleString('id-ID', { maximumFractionDigits: 2 })
+function supply(days: number | null) {
+  if (days == null) return 'Belum ada estimasi'
+  if (!days) return 'Habis'
+  if (days < 1) return 'Kurang dari sehari'
+  return 'Sekitar ' + format(days) + ' hari'
+}
+
+function Line({ item: p, today }: { item: Item; today: string }) {
+  const end = new Date(today + 'T12:00:00Z')
+  if (p.coverage != null && p.coverage <= 365) end.setUTCDate(end.getUTCDate() + Math.floor(p.coverage))
+  return <details className="supply-item">
+    <summary>
+      <span><strong>{p.name}</strong><small>{p.code} / {groups[p.speed]}</small></span>
+      <span><strong>{format(p.usable)} {p.unit}</strong><small>{supply(p.coverage)}</small></span>
+      <span><strong>{p.issue ? 'Perlu dicek' : p.buy ? 'Beli ' + p.buy + ' ' + p.pack_unit : p.need ? 'Tertunda' : '—'}</strong>
+        <small>{p.need ? 'Butuh ' + p.packs + ' ' + p.pack_unit : 'Tanpa usulan'}</small></span>
+      <span><strong>{p.buy ? money(p.spend) : '—'}</strong><ChevronDown size={16}/></span>
+    </summary>
+    <div className="supply-detail">
+      <div><strong>Penjualan</strong>
+        <p>{format(p.sold)} {p.unit} terjual dalam {p.days} hari pengamatan. Ada penjualan pada {p.active} hari.</p>
+        <p>Rata-rata {format(p.sold / p.days)} {p.unit} per hari.</p>
+      </div>
+      <div><strong>Stok layak jual</strong>
+        <p>Rak {p.shelf}, gudang {p.usable - p.shelf}. Kedaluwarsa {p.expired}. Berisiko tersisa saat kedaluwarsa {p.at_risk}.</p>
+        {p.coverage != null && p.coverage > 0 && p.coverage <= 365 &&
+          <p>Perkiraan habis {end.toLocaleDateString('id-ID', { dateStyle: 'medium', timeZone: 'Asia/Jakarta' })}.</p>}
+        {p.usable > 0 && !p.shelf && <p>Isi rak dari gudang sebelum membeli lagi.</p>}
+      </div>
+      <div><strong>Dasar usulan</strong>
+        {p.sold ? <p>Target {p.target} {p.unit}, termasuk batas minimum {p.minimum}. Kekurangan {p.need} {p.unit}.</p>
+          : <p>Belum ada penjualan dalam periode ini. Periksa stok sebelum memutuskan pembelian.</p>}
+        {p.issue ? <p>{p.issue === 'missing_cost' ? 'Harga beli belum tersedia atau nol.' : 'Kebutuhan melebihi batas sistem.'}</p>
+          : !!p.price && <p>Harga terakhir {money(p.price)} per {p.pack_unit} ({p.factor} {p.unit}).</p>}
+        {p.packs > p.buy && p.cost != null && <p>Biaya penuh {money(p.cost)}. Anggaran belum cukup.</p>}
+      </div>
+    </div>
+  </details>
+}
+
+export function Restock() {
+  const [params, setParams] = useState({ horizon: '7', budget: '', group: 'all' as Group, q: '', page: 1 })
+  const [plan, setPlan] = useState<Plan>()
+  const [failed, setFailed] = useState(false)
+  const [query, setQuery] = useState('')
+  useEffect(() => {
+    let active = true
+    setPlan(undefined)
+    setFailed(false)
+    const search = new URLSearchParams({ ...params, page: String(params.page) })
+    if (!params.budget) search.delete('budget')
+    read('restock?' + search).then(data => { if (active) setPlan(data) })
+      .catch(() => { if (active) setFailed(true) })
+    return () => { active = false }
+  }, [params])
+
+  function calculate(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const form = new FormData(e.currentTarget)
+    setParams({ ...params, horizon: String(Number(form.get('horizon'))),
+      budget: form.get('budget') ? String(Number(form.get('budget'))) : '', page: 1 })
+  }
+
+  return <main className="overview catalog supply">
+    <header className="db-line"><h1>Rencana belanja</h1><a href="#dashboard">Kembali ke dashboard</a></header>
+    <p>Estimasi dari penjualan hingga 30 hari terakhir. Perhitungan ini tidak membuat pesanan.</p>
+    <form className="supply-controls" onSubmit={calculate}>
+      <label>Target stok (hari)<input name="horizon" type="number" required min="1" max="90" defaultValue="7"/></label>
+      <label>Anggaran (Rp)<input name="budget" type="number" min="0" max="9007199254740991" placeholder="Tanpa batas"/></label>
+      <button className="restock-link"><ShoppingBasket size={18}/>Hitung rencana</button>
+    </form>
+    {failed ? <section role="alert">Rencana gagal dimuat. <button onClick={() => setParams({ ...params })}>Coba lagi</button></section>
+      : !plan ? <p role="status">Menghitung kebutuhan…</p> : <>
+        <div className="db-line"><h2>Target {plan.horizon} hari</h2>
+          <span>Per {plan.today.split('-').reverse().join('/')} WIB</span></div>
+        <div className="db-summary">
+          <div>Usulan belanja<strong>{money(plan.spent)}</strong><span>{plan.counts.buy} produk sesuai anggaran</span></div>
+          <div>Kebutuhan penuh<strong>{money(plan.estimated)}</strong><span>{plan.counts.needed} produk perlu dibeli</span></div>
+          <div>Sisa anggaran<strong>{plan.remaining == null ? 'Tanpa batas' : money(plan.remaining)}</strong>
+            <span>{plan.budget == null ? 'Anggaran belum diisi' : 'Dari ' + money(plan.budget)}</span></div>
+        </div>
+        {!!plan.unresolved && <p role="status">{plan.unresolved} produk perlu dicek dan belum masuk estimasi biaya.</p>}
+        <section>
+          <h2>Prioritas pengisian stok</h2>
+          <p>Barang yang diperkirakan paling cepat habis didahulukan. Filter hanya mengubah tampilan daftar.</p>
+          <form className="supply-search" onSubmit={e => { e.preventDefault(); setParams({ ...params, q: query.trim(), page: 1 }) }}>
+            <select aria-label="Filter produk" value={params.group} onChange={e => setParams({ ...params, group: e.target.value as Group, page: 1 })}>
+              {(Object.keys(groups) as Group[]).map(k => <option key={k} value={k}>{groups[k]} ({plan.counts[k]})</option>)}
+            </select>
+            <input aria-label="Cari nama atau kode" placeholder="Nama atau kode" maxLength={100} value={query} onChange={e => setQuery(e.target.value)}/>
+            <button>Cari</button>
+          </form>
+          {params.q && <button onClick={() => { setQuery(''); setParams({ ...params, q: '', page: 1 }) }}>Hapus pencarian “{params.q}”</button>}
+          {plan.items.length ? <>
+            <div className="supply-head"><span>Produk</span><span>Stok dan daya tahan</span><span>Usulan beli</span><span>Biaya</span></div>
+            {plan.items.map(p => <Line key={p.id} item={p} today={plan.today}/>)}
+          </> : <p className="empty">{plan.counts.all ? 'Tidak ada produk yang sesuai.' : 'Tambahkan barang di Katalog untuk mulai.'}</p>}
+          {(plan.total > plan.limit || plan.page > 1) && <div className="db-line">
+            <button disabled={plan.page === 1} onClick={() => setParams({ ...params, page: plan.page-1 })}>Sebelumnya</button>
+            <span>Halaman {plan.page}</span>
+            <button disabled={plan.page * plan.limit >= plan.total} onClick={() => setParams({ ...params, page: plan.page+1 })}>Berikutnya</button>
+          </div>}
+        </section>
+        <details className="supply-method">
+          <summary>Cara membaca rekomendasi</summary>
+          <p>Cepat laku berarti terjual pada minimal 7 hari berbeda, lambat laku pada 1–6 hari. Stok mati berarti pembelian pertama tercatat setidaknya 30 hari kalender lalu, stok layak jual masih ada, dan tidak ada penjualan selama 30 hari terakhir. Selebihnya tanpa penjualan masuk data terbatas.</p>
+          <p>Rata-rata memakai hari kalender sejak pembelian pertama, maksimal 30 hari termasuk hari ini. Hari dengan stok kosong tetap dihitung. Perkiraan bisa meleset bila catatan baru sedikit.</p>
+          <p>Target mengikuti nilai tertinggi antara perkiraan penjualan dan batas minimum. Sistem mengutamakan batch yang lebih cepat kedaluwarsa dan membulatkan jumlah beli ke kemasan terakhir. Periksa harga, isi kemasan dan waktu kirim pemasok sebelum membeli.</p>
+        </details>
+      </>}
+  </main>
+}
