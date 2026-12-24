@@ -10,6 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 
+from app.opening import apply_opening, read_opening
 from app.catalog import catalog_connection, unavailable
 from app.products import ProductCreate
 from app.transactions import MAX_RUPIAH
@@ -26,7 +27,7 @@ def invalid(message, status=422):
     return JSONResponse(status_code=status, content={"message": message})
 
 
-def parse(data):
+def parse(data, opening=False):
     stream = BytesIO(data)
     with ZipFile(stream) as archive:
         files = archive.infolist()
@@ -34,8 +35,10 @@ def parse(data):
             return invalid("Berkas Excel terlalu besar.")
     book = load_workbook(stream, read_only=True, data_only=False, keep_links=False)
     try:
-        sheet = book["Produk"]
+        sheet = book["Stok awal" if opening else "Produk"]
         sheet.reset_dimensions()
+        if opening:
+            return read_opening(sheet)
         products = []
         codes, bars = set(), set()
         for n, row in enumerate(sheet.iter_rows(min_row=6), 6):
@@ -72,13 +75,15 @@ def parse(data):
         book.close()
 
 
-def import_rows(data, save):
+def import_rows(data, save, opening=False):
     try:
-        rows = parse(data)
+        rows = parse(data, opening)
     except Exception:
-        return invalid("Gunakan template .xlsx dengan tab Produk yang dapat dibaca.")
+        return invalid("Gunakan template .xlsx yang sesuai dengan jenis impor.")
     if isinstance(rows, JSONResponse):
         return rows
+    if opening:
+        return apply_opening(rows, save)
     products = [p for _, p in rows]
     try:
         with catalog_connection() as db:
@@ -108,10 +113,10 @@ def import_rows(data, save):
 
 
 @router.post("/catalog/import")
-async def upload(request: Request, save: bool = False):
+async def upload(request: Request, save: bool = False, opening: bool = False):
     body = bytearray()
     async for chunk in request.stream():
         if len(body) + len(chunk) > SIZE:
             return invalid("Ukuran maksimal 4 MB.", 413)
         body.extend(chunk)
-    return await run_in_threadpool(import_rows, body, save)
+    return await run_in_threadpool(import_rows, body, save, opening)

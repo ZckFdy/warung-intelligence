@@ -27,6 +27,15 @@ def accounts(empty_database, monkeypatch):
         yield client, password, empty_database
 
 
+def test_mode_mismatch(accounts):
+    client, password, uri = accounts
+    data = dict(role="owner", password=password)
+    assert client.post(auth+"/login", json=data, headers={"X-Store-Mode": "practice"}).status_code == 403
+    with psycopg.connect(uri) as db:
+        db.execute("UPDATE store_mode SET practice=true")
+    assert client.post(auth+"/login", json=data).status_code == 503
+
+
 def test_access(accounts):
     client, password, uri = accounts
     assert client.get(api + "/products").status_code == 401

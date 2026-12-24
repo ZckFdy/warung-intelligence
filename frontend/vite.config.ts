@@ -9,6 +9,9 @@ export default defineConfig(({ mode }) => ({
     host: '127.0.0.1',
     port: mode === 'practice' ? 5122 : 5173,
     strictPort: true,
-    proxy: { '/api': mode === 'practice' ? 'http://127.0.0.1:8022' : 'http://127.0.0.1:8000' },
+    proxy: { '/api': {
+      target: mode === 'practice' ? 'http://127.0.0.1:8022' : 'http://127.0.0.1:8000',
+      headers: { 'X-Store-Mode': mode === 'practice' ? 'practice' : 'main' },
+    } },
   },
 }))

@@ -12,7 +12,8 @@ from pydantic import BaseModel, Field, SecretStr
 from app.accounts import derive
 
 router = APIRouter(prefix="/auth")
-COOKIE = "lismatrix_practice_session" if os.getenv("LISMATRIX_PRACTICE") == "1" else "lismatrix_session"
+PRACTICE = os.getenv("LISMATRIX_PRACTICE") == "1"
+COOKIE = "lismatrix_practice_session" if PRACTICE else "lismatrix_session"
 TTL = 8 * 3600
 capacity = BoundedSemaphore(2)
 
@@ -26,6 +27,8 @@ class Login(BaseModel):
 def connection():
     try:
         with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=3) as db:
+            if db.execute("SELECT practice FROM store_mode WHERE singleton").fetchone() != (PRACTICE,):
+                raise HTTPException(503, "Mode database tidak sesuai.")
             yield db
     except (KeyError, psycopg.Error):
         raise HTTPException(503, "Layanan akun tidak tersedia.") from None
@@ -36,6 +39,8 @@ def digest(token):
 
 
 def check_write(request):
+    if request.headers.get("X-Store-Mode", "main") != ("practice" if PRACTICE else "main"):
+        raise HTTPException(403, "Mode aplikasi tidak sesuai.")
     # Cross-origin HTML forms cannot set this header. No cross-origin CORS grants.
     if request.method != "GET" and request.headers.get("X-Lismatrix") != "1":
         raise HTTPException(403, "Permintaan tidak diizinkan.")
