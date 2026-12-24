@@ -135,6 +135,33 @@ def test_forecast_drives_order_only_when_selected(shop):
     assert client.get("/api/v1/restock?method=bad").status_code == 422
 
 
+def test_supplier_comparison_and_export_scope(shop):
+    pid = stock("MI")
+    post("suppliers", "new", name="Ecer")
+    for cost in (2500, 2700):
+        post("purchases", str(cost), supplier_id=2,
+             items=[dict(product_id=pid, quantity=1, unit_cost=cost)])
+    sell(pid, 7, "sold")
+    small = read(horizon=1)
+    line = small["items"][0]
+    assert line["need"] == 2 and line["supplier_name"] == "Ecer"
+    assert line["offers"][0]["change"] == 8
+    assert line["offers"][1]["lowest"] and line["cost"] == 5400
+    assert read(horizon=1, budget=3000)["suppliers"][0]["lines"][0]["buy"] == 1
+    # 16 units require two cases, so singles still win. At 30, cases win.
+    assert read(horizon=3)["estimated"] == 43200
+    large = read(horizon=5, q="absent", budget=50000)
+    assert not large["items"] and large["saving"] == 6000
+    assert large["estimated"] == 75000 and large["spent"] == 50000
+    group, = large["suppliers"]
+    assert group["name"] == "Demo" and group["total"] == 50000
+    assert group["lines"][0]["buy"] == 2
+    assert not read(horizon=5, budget=0)["suppliers"]
+    post("purchases", "free", supplier_id=2,
+         items=[dict(product_id=pid, quantity=1, unit_cost=0)])
+    assert read(horizon=1)["items"][0]["supplier_name"] == "Demo"
+
+
 def test_zero_cost_and_limits(shop):
     assert read()["items"] == []
     pid = stock("FREE", 0)
