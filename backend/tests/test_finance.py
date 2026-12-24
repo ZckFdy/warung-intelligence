@@ -81,6 +81,47 @@ def test_cash_drawer(shop):
     assert final["difference"] == 0 and len(final["events"]) == 6
 
 
+def test_dashboard_periods_and_current_balances(shop):
+    with psycopg.connect(shop) as db:
+        today = db.execute("SELECT (now() AT TIME ZONE 'Asia/Jakarta')::date").fetchone()[0]
+
+    def overview(period="day", **extra):
+        response = client.get(api + "/dashboard", params=dict(period=period, **extra))
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    assert overview()["total"] == 0
+    assert client.get(api + "/dashboard?period=year").status_code == 422
+    assert client.get(api + "/dashboard?anchor=9999-01-01").status_code == 422
+    post("suppliers", "s", name="Demo")
+    for code in ["Mi", "Teh"]:
+        post("products", code, code=code.upper(), name=code, unit="pcs", sale_price=3500, minimum_stock=2)
+    purchase = post("purchases", "buy", supplier_id=1, due_on=str(today), advance=1000, items=[
+        dict(product_id=1, quantity=5, unit_cost=2500),
+        dict(product_id=2, quantity=4, unit_cost=1000, location="warehouse", expires_on=str(today)),
+    ]).json()
+    post("supplier-payments", "p", purchase_id=purchase["id"], amount=500, method="cash")
+    sale = post("sales", "sell", paid=5000, customer="Demo", items=[
+        dict(product_id=1, quantity=3, expected_price=3500)]).json()
+    post("repayments", "r", sale_id=sale["id"], amount=500, method="cash")
+    post("expenses", "cost", category="Transport", amount=1000)
+    post("stock-counts", "lost", product_id=1, lot_id=1, location="shelf",
+         expected=2, counted=0, reason="missing", note="Demo")
+    result = overview()
+    assert result["balances"] == {"payable": 15000, "receivable": 5000}
+    assert result["best"][0]["name"] == "Mi" and result["slow"][0]["name"] == "Teh"
+    assert result["low_count"] == 2 and result["expiry"][0]["expired"] == 4
+    assert result["series"][-1]["profit"] == report(str(today))["operating_result"] == -3000
+    for period in ["week", "month"]:
+        assert overview(period)["series"][-1]["revenue"] == 10500
+    with psycopg.connect(shop) as db:
+        db.execute("UPDATE sales SET occurred_at='2023-12-31 17:00:00+00'")
+    for period in ["day", "week", "month"]:
+        series = overview(period, anchor="2024-01-01")["series"]
+        assert len(series) == 7 and series[-1]["start"] == "2024-01-01"
+        assert series[-1]["receipts"] == 1 and series[-2]["receipts"] == 0
+
+
 def test_daily_demo_and_historical_prices(shop):
     assert post("suppliers", "supplier", name="Toko Jaya").status_code == 201
     for code in ["MI01", "SU01"]:
