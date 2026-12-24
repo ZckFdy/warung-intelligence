@@ -2,13 +2,13 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   optimizeDeps: { include: ['@zxing/library'] },
   plugins: [react(), tailwindcss()],
   server: {
     host: '127.0.0.1',
-    port: 5173,
+    port: mode === 'practice' ? 5122 : 5173,
     strictPort: true,
-    proxy: { '/api': 'http://127.0.0.1:8000' },
+    proxy: { '/api': mode === 'practice' ? 'http://127.0.0.1:8022' : 'http://127.0.0.1:8000' },
   },
-})
+}))

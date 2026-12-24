@@ -4,6 +4,21 @@ An Indonesian retail app for a family shop. Track shelf and warehouse stock, sel
 
 Sign in as Pemilik after [account setup](#local-accounts). The [local dashboard](http://127.0.0.1:5173/) reads the training database. The [practice dashboard](http://127.0.0.1:5173/#simulasi) uses separate synthetic scenarios and a December 31 stock snapshot.
 
+## H22 practice shop and Excel catalog import
+
+The [practice shop](http://127.0.0.1:5122/) runs separately from the [main catalog](http://127.0.0.1:5173/#katalog). Look for **LATIHAN** before experimenting. The practice server uses a dedicated PostgreSQL database and a separate session cookie. Practice data persists after restart. Use fictional records only.
+
+After normal local setup, use the same loopback PostgreSQL cluster for the admin, migration and application URLs. Put the database creator URL in backend/.local/admin.env as ADMIN_DATABASE_URL. Use the backend virtual environment with the current requirements. From backend run `python practice.py create` once and enter two practice passwords. The command refuses an existing lismatrix_practice_h22 database. It seeds 5,000 synthetic products, six suppliers, purchase lots with varying prices, daily expenses and 30 sales per day for the previous 365 complete Jakarta days. It checks product balances against lots and movements, and receipts against line totals. Today starts empty. Transactions are fictional, including brand examples.
+
+Start `python practice.py serve` from backend and `npm run dev -- --mode practice` from frontend in separate terminals. Keep the API on 8022 and Vite on 5122. The original app still uses 8000 and 5173. No new migration is needed.
+
+### Add new products from Excel
+
+1. Sign in as owner. Open **Katalog / Impor Excel** and download a copy of the [blank template](frontend/public/Produk-Lismatrix.xlsx). Keep filled copies outside the repository and public folder.
+2. Use **Produk** rows 7 to 5006. **Contoh** is ignored. Enter a unique text code, product name, base unit and positive whole rupiah retail price. Preserve leading zeros by entering codes and barcodes as text. Optional package and case sizes count base units. Set both wholesale fields together. Use literal values without formulas.
+3. Select the .xlsx file (up to 4 MiB). Check the row count and sample of up to five products. Fix any indicated row and select the file again. Click **Simpan** only after checking the target shop. The owner-only POST /api/v1/catalog/import accepts raw XLSX bytes and defaults to preview. With save=true it validates again and inserts all rows in one transaction. A duplicate code or barcode blocks the whole batch. Existing items are never overwritten.
+4. Initial stock and average cost are zero. Minimum stock is a reminder threshold. Record purchases separately in **Barang masuk** with quantities and cost. Do not enter fictitious purchases to represent pre-existing stock.
+
 ## H21 supplier comparison
 
 As owner, open [Rencana belanja](http://127.0.0.1:5173/#restock) and expand a product to compare the last five receipts per supplier in base units. The percentage compares the two newest unit prices from the same supplier. A zero latest price excludes that supplier even if older prices exist.
@@ -60,7 +75,7 @@ Assumptions include six packs for wholesale pricing, 80% cash probability, trans
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**Local demo · H21** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
+**Local demo · H22** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
 
 [Three-minute walkthrough and verification results](docs/demo.md) · [Synthetic forecasting experiment](ml/README.md)
 
