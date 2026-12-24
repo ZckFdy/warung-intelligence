@@ -1,26 +1,37 @@
 """Read-only purchasing suggestions from recorded sales and receipt pack costs."""
 from datetime import timedelta
 from fractions import Fraction
+from math import ceil
 from typing import Literal
 
 from fastapi import APIRouter, Query, Response
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.forecast import DAYS, MODELS, compare
 from app.catalog import catalog_connection, unavailable
 from app.transactions import MAX_QUANTITY, MAX_RUPIAH
 
 router = APIRouter(tags=["Inventory"])
 WINDOW = 30
+Method = Literal["rate", "moving", "linear", "forest", "auto"]
+MODEL_NAMES = dict(zip(("moving", "linear", "forest"), MODELS))
 
 
 def ceil_ratio(n, d):
     return (n + d - 1) // d
 
 
-def suggest(row, lots, today, horizon):
+def suggest(row, lots, today, horizon, forecast=None, method='rate'):
     sold = int(row.sold)
     days = max(1, min(WINDOW, (today - row.first_day).days + 1)) if row.first_day else WINDOW
+    applied = None
+    if forecast and sold and method != "rate":
+        name = MODEL_NAMES.get(method, forecast["model"])
+        selected = next(s for s in forecast["scores"] if s["model"] == name)
+        if selected["units"] > 0:
+            applied = name
+    demand, period = (ceil(selected["units"]), horizon) if applied else (sold, days)
     usable = shelf = expired = effective = 0
     # Lots arrive earliest expiry first. Only count units we can sell before
     # that date, assuming replenishment from the warehouse when needed.
@@ -33,15 +44,15 @@ def suggest(row, lots, today, horizon):
         shelf += lot.shelf
         effective += qty
         if sold and lot.expires_on:
-            effective = min(effective, ceil_ratio(sold * (lot.expires_on - today).days, days))
+            effective = min(effective, ceil_ratio(demand * (lot.expires_on - today).days, period))
     if sold:
         speed = "fast" if row.active >= 7 else "slow"
     elif usable and row.first_day and days == WINDOW:
         speed = "dead"
     else:
         speed = "unknown"
-    coverage = Fraction(effective * days, sold) if sold else None
-    target = max(row.minimum_stock, ceil_ratio(sold * horizon, days)) if sold else 0
+    coverage = Fraction(effective * period, demand) if sold else None
+    target = max(row.minimum_stock, ceil_ratio(demand * horizon, period)) if sold else 0
     need = max(0, target - effective)
     factor = row.factor or 1
     packs = ceil_ratio(need, factor)
@@ -52,14 +63,37 @@ def suggest(row, lots, today, horizon):
         elif packs * factor + expired + usable > MAX_QUANTITY or packs * row.unit_cost > MAX_RUPIAH:
             issue = "limit"
     return dict(id=row.id, code=row.code, name=row.name, unit=row.unit, speed=speed,
-                active=row.active, sold=sold, days=days, usable=usable, shelf=shelf,
+                active=row.active, sold=sold, days=days, forecast=forecast, applied=applied,
+                usable=usable, shelf=shelf,
                 expired=expired, at_risk=usable - effective, minimum=row.minimum_stock,
                 coverage=coverage, target=target, need=need, packs=packs, factor=factor,
                 pack_unit=row.pack_unit or row.unit, price=row.unit_cost, issue=issue,
                 cost=None if issue else packs * (row.unit_cost or 0))
 
 
-def plan(db, horizon, budget):
+def forecasts(db, today, rows, horizon):
+    if horizon not in (7, 30):
+        return {}
+    start = today - timedelta(days=DAYS)
+    history = {p.id: [0] * DAYS for p in rows if p.first_day and p.first_day <= start}
+    if not history:
+        return {}
+    for sale in db.execute(text("""
+        SELECT i.product_id, s.occurred_at::date AS day, sum(i.quantity) AS units
+        FROM sale_items i JOIN sales s ON s.id = i.sale_id
+        WHERE s.occurred_at >= :start AND s.occurred_at < :today GROUP BY 1, 2
+    """), {"start": start, "today": today}):
+        if sale.product_id in history:
+            history[sale.product_id][(sale.day - start).days] = int(sale.units)
+    # Eligibility uses only history before the earliest validation window.
+    ids = sorted(pid for pid, daily in history.items() if sum(v > 0 for v in daily[:90]) >= 7)
+    if not ids:
+        return {}
+    results = compare(tuple(tuple(history[pid]) for pid in ids), horizon)
+    return dict(zip(ids, results))
+
+
+def plan(db, horizon, budget, method):
     today = db.scalar(text("SELECT current_date"))
     lots = {}
     for lot in db.execute(text("""
@@ -83,7 +117,9 @@ def plan(db, horizon, budget):
         FROM products p LEFT JOIN sales_window s ON s.product_id=p.id
         LEFT JOIN history h ON h.product_id=p.id
     """), {"start": today - timedelta(days=WINDOW-1)})
-    items = [suggest(row, lots.get(row.id, []), today, horizon) for row in rows]
+    rows = rows.all()
+    estimates = forecasts(db, today, rows, horizon)
+    items = [suggest(row, lots.get(row.id, []), today, horizon, estimates.get(row.id), method) for row in rows]
     items.sort(key=lambda r: (not r["need"], r["coverage"] is None, r["coverage"],
                               -r["active"], r["code"]))
     total = spent = 0
@@ -101,7 +137,7 @@ def plan(db, horizon, budget):
 
 
 @router.get("/restock")
-def restock(response: Response, horizon: int = Query(7, ge=1, le=90),
+def restock(response: Response, method: Method = "rate", horizon: int = Query(7, ge=1, le=90),
             budget: int | None = Query(None, ge=0, le=MAX_RUPIAH),
             group: Literal["all", "needed", "buy", "fast", "slow", "dead", "unknown"] = "all",
             q: str = Query("", max_length=100), page: int = Query(1, ge=1, le=1000000)):
@@ -110,18 +146,19 @@ def restock(response: Response, horizon: int = Query(7, ge=1, le=90),
         with catalog_connection() as db:
             db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
             db.execute(text("SET LOCAL TIME ZONE 'Asia/Jakarta'"))
-            today, items, total, spent = plan(db, horizon, budget)
+            today, items, total, spent = plan(db, horizon, budget, method)
     except SQLAlchemyError:
         return unavailable()
     counts = {k: sum(i["speed"] == k for i in items) for k in ("fast", "slow", "dead", "unknown")}
-    counts.update(all=len(items), needed=sum(i["need"] > 0 for i in items),
+    counts.update(forecast=sum(i["forecast"] is not None for i in items),
+                  applied=sum(i["applied"] is not None for i in items), all=len(items), needed=sum(i["need"] > 0 for i in items),
                   buy=sum(i["buy"] > 0 for i in items))
     needle = q.strip().casefold()
     matches = [i for i in items if (group in ("all", i["speed"]) or
                (group == "needed" and i["need"]) or (group == "buy" and i["buy"]))
                and needle in (i["code"] + " " + i["name"]).casefold()]
     size = 20
-    return dict(today=today, horizon=horizon, budget=budget, counts=counts,
+    return dict(today=today, method=method, horizon=horizon, budget=budget, counts=counts,
                 estimated=total, spent=spent, unresolved=sum(bool(i["issue"]) for i in items),
                 remaining=None if budget is None else budget-spent, total=len(matches),
                 page=page, limit=size, items=matches[(page-1)*size:page*size])
