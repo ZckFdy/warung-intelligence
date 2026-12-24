@@ -6,6 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.catalog import catalog_connection, unavailable
+from app.locations import allocate
 from app.transactions import MAX_QUANTITY, MAX_RUPIAH, Rejected, claim_request
 
 router = APIRouter(tags=["Sales"])
@@ -86,6 +87,7 @@ def register(db, key, sale):
         """), dict(sale=sale_id, product=product.id, code=product.code, name=product.name,
                    unit=product.unit, quantity=line.quantity, price=product.sale_price,
                    cost=product.average_cost))
+        allocate(db, item_id, product, line.quantity, time)
         db.execute(text("""
             UPDATE stock_balances SET quantity = quantity - :quantity WHERE product_id = :product
         """), dict(product=product.id, quantity=line.quantity))

@@ -103,6 +103,7 @@ def listing(query, params, page, limit, *, rank_code=False):
 
 @router.get("/products", tags=["Products"])
 def products(q: str = Query("", pattern=r"^[^\x00]*$"),
+             expiry: Literal["expired", "soon"] | None = None,
              ids: list[int] | None = Query(None, max_length=100),
              status: Literal["habis", "menipis", "aman"] | None = None,
              page: int = Query(1, ge=1), limit: int = Query(20, ge=1, le=100)):
@@ -110,10 +111,20 @@ def products(q: str = Query("", pattern=r"^[^\x00]*$"),
         SELECT * FROM (
             SELECT p.id, p.code, p.name, p.category, p.unit, p.sale_price,
                    p.minimum_stock, p.pack_size, p.case_size, b.quantity,
+                   coalesce(l.warehouse, 0) AS warehouse, coalesce(l.available, 0) AS available,
+                   coalesce(l.expired, 0) AS expired, coalesce(l.soon, 0) AS soon,
                    CASE WHEN b.quantity = 0 THEN 'habis'
                         WHEN b.quantity <= p.minimum_stock THEN 'menipis'
                         ELSE 'aman' END AS status
             FROM products p JOIN stock_balances b ON b.product_id = p.id
+            LEFT JOIN (
+                SELECT product_id, sum(warehouse) AS warehouse,
+                       sum(shelf) FILTER (WHERE expires_on IS NULL OR expires_on > today) AS available,
+                       sum(shelf + warehouse) FILTER (WHERE expires_on <= today) AS expired,
+                       sum(shelf + warehouse) FILTER (WHERE expires_on BETWEEN today + 1 AND today + 30) AS soon
+                FROM stock_lots CROSS JOIN (SELECT (now() AT TIME ZONE 'Asia/Jakarta')::date AS today) d
+                WHERE shelf > 0 OR warehouse > 0 GROUP BY product_id
+            ) l ON l.product_id = p.id
             WHERE (strpos(lower(p.name), lower(:q)) > 0
                OR strpos(lower(p.code), lower(:q)) > 0)
         ) AS catalog
@@ -123,6 +134,8 @@ def products(q: str = Query("", pattern=r"^[^\x00]*$"),
     if status:
         query += " AND status = :status"
         params["status"] = status
+    if expiry:
+        query += " AND expired > 0" if expiry == "expired" else " AND soon > 0"
     if ids:
         query += " AND id = ANY(CAST(:ids AS bigint[]))"
         params["ids"] = ids
