@@ -9,7 +9,7 @@ const methods = { rate: 'Rata-rata penjualan', moving: 'Moving Average', linear:
 type Method = keyof typeof methods
 type Score = { model: string; units: number; mae: number; wape: number | null }
 const groups = {
-  all: 'Semua produk', needed: 'Perlu dibeli', buy: 'Daftar belanja',
+  all: 'Semua produk', needed: 'Perlu dibeli', buy: 'Daftar belanja', forecast: 'Ada prediksi ML',
   fast: 'Cepat laku', slow: 'Lambat laku', dead: 'Stok mati', unknown: 'Data terbatas',
 }
 type Group = keyof typeof groups
@@ -66,7 +66,6 @@ function Line({ item: p, today, horizon }: { item: Item; today: string; horizon:
           : !!p.price && <p>Harga acuan {money(p.price)} per {p.pack_unit} ({p.factor} {p.unit}).</p>}
         {p.packs > p.buy && p.cost != null && <p>Biaya penuh {money(p.cost)}. Anggaran belum cukup.</p>}
       </div>
-      {!!p.offers?.length && <Prices offers={p.offers} selected={p.supplier_id} unit={p.unit} saving={p.saving}/>}
       {p.forecast && <div className="forecast-results">
         <strong>Perbandingan prediksi {horizon} hari</strong>
         <p>Prediksi dan MAE dalam {p.unit}.</p>
@@ -80,6 +79,7 @@ function Line({ item: p, today, horizon }: { item: Item; today: string; horizon:
           WAPE membandingkan total selisih dengan jumlah terjual. Makin kecil makin baik. Tanda — berarti tidak ada penjualan pada periode uji.</p>
       </div>}
       {!p.forecast && [7, 30].includes(horizon) && <p className="forecast-results">Riwayat produk belum cukup untuk membandingkan model.</p>}
+      {!!p.offers?.length && <Prices offers={p.offers} selected={p.supplier_id} unit={p.unit} saving={p.saving}/>}
     </div>
   </details>
 }
@@ -138,7 +138,7 @@ export function Restock() {
           {[7, 30].includes(plan.horizon) ? <>
             <p>Model tersedia untuk {plan.counts.forecast || 0} produk dan digunakan pada {plan.counts.applied || 0} produk. Buka produk untuk melihat hasil uji.</p>
             <a href="#simulasi">Lihat hasil uji simulasi</a>
-            <p>Model memerlukan 180 hari penuh sejak pembelian pertama dan penjualan minimal 7 hari berbeda pada 90 hari pertama dari periode itu. Jika datanya kurang atau prediksi nol, rencana memakai rata-rata penjualan.</p>
+            <p>Model memerlukan 180 hari penuh sejak stok awal atau pembelian pertama dan penjualan minimal 7 hari berbeda pada 90 hari pertama dari periode itu. Jika datanya kurang atau prediksi nol, rencana memakai rata-rata penjualan.</p>
           </> : <p>Perbandingan model tersedia untuk target 7 atau 30 hari.</p>}
         </div>
         {!!plan.unresolved && <p role="status">{plan.unresolved} produk perlu dicek dan belum masuk estimasi biaya.</p>}
@@ -166,7 +166,7 @@ export function Restock() {
         <details className="supply-method">
           <summary>Cara membaca rekomendasi</summary>
           <p>Cepat laku berarti terjual pada minimal 7 hari berbeda, lambat laku pada 1–6 hari. Stok mati berarti pembelian pertama tercatat setidaknya 30 hari kalender lalu, stok layak jual masih ada, dan tidak ada penjualan selama 30 hari terakhir. Selebihnya tanpa penjualan masuk data terbatas.</p>
-          <p>Rata-rata memakai hari kalender sejak pembelian pertama, maksimal 30 hari termasuk hari ini. Hari dengan stok kosong tetap dihitung. Perkiraan bisa meleset bila catatan baru sedikit.</p>
+          <p>Rata-rata memakai hari kalender sejak stok awal atau pembelian pertama, maksimal 30 hari termasuk hari ini. Hari dengan stok kosong tetap dihitung. Perkiraan bisa meleset bila catatan baru sedikit.</p>
           <p>Target mengikuti nilai tertinggi antara perkiraan penjualan dan batas minimum. Sistem mengutamakan batch yang lebih cepat kedaluwarsa dan membulatkan jumlah beli ke kemasan utuh. Dari harga terakhir tiap pemasok, sistem memilih biaya total terendah untuk memenuhi kebutuhan. Anggaran membatasi jumlah kemasan dari pemasok terpilih tanpa mengganti pemasok. Periksa harga, isi kemasan dan waktu kirim pemasok sebelum membeli.</p>
         </details>
       </>}

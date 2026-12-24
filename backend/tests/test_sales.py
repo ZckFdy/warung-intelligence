@@ -140,6 +140,38 @@ def test_credit_return(stock):
     assert reverse("reject", second).status_code == 409
 
 
+def test_partial_recovery_and_cost_rounding(stock):
+    with psycopg.connect(stock) as db:
+        day = db.execute("SELECT (now() AT TIME ZONE 'Asia/Jakarta')::date").fetchone()[0]
+        db.execute("UPDATE stock_balances SET average_cost=2500.5 WHERE product_id=1")
+    sale = client.post(url, headers={"Idempotency-Key":"mix"},
+                       json=dict(items=[line], paid=10500, transfer=6000)).json()
+
+    def partial(key, qty=1, previous=0):
+        return client.post("/api/v1/reversals", headers={"Idempotency-Key":key},
+                           json=dict(kind="partial", sale_id=sale["id"], product_id=1,
+                                     quantity=qty, previous=previous, reason="Salah beli"))
+
+    first = partial("one")
+    assert first.status_code == 201 and first.json()["cash"] == 3500
+    assert partial("one").json() == first.json()
+    assert partial("stale").status_code == 409
+    assert reverse("all", sale).status_code == 409
+    assert partial("many", 3, 1).status_code == 409
+    assert history()["items"][0]["type"] == "partial"
+    assert client.get("/api/v1/restock").json()["items"][0]["sold"] == 2
+    report = "/api/v1/reports/daily?date=" + str(day)
+    assert client.get(report).json()["revenue"] == 7000
+    second = partial("two", 2, 1).json()
+    assert (second["cash"], second["transfer"]) == (1000, 6000)
+    assert history()["quantity"] == 10
+    result = client.get(report).json()
+    assert result["revenue"] == result["cogs"] == 0
+    assert result["cash_refunds"] == 4500
+    assert len(client.get(url+"/"+str(sale["id"])).json()["partials"]) == 2
+    assert client.get("/api/v1/restock").json()["counts"]["slow"] == 0
+
+
 def test_validation():
     assert client.post(url, json={"paid": 15000, "items": [line]}).status_code == 422
     for items in [[], [line, line], [dict(line, quantity=0)], [dict(line, quantity=True)]]:
