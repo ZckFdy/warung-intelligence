@@ -21,7 +21,7 @@ Assumptions include six packs for wholesale pricing, 80% cash probability, trans
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**Local demo · H16** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
+**Local demo · H17** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
 
 [Three-minute walkthrough and verification results](docs/demo.md) · [Synthetic forecasting experiment](ml/README.md)
 
@@ -179,6 +179,17 @@ Example request using existing supplier and product IDs
 Use a new key for each new purchase. The first request returns 201. Repeating the same payload and key returns the original receipt with 200. Reusing the key with different data returns 409. If the response is lost, use **Kirim ulang** in the same tab. The pending request survives a reload in session storage. If the tab was closed, check stock history before starting another purchase.
 
 Starting from zero, ten units at IDR 2,500 add IDR 25,000 in inventory. Five more at IDR 2,800 bring the balance to 15 units at an average of IDR 2,600. The server locks balances in product ID order and rounds the moving average to six decimal places.
+
+## H17 physical counts and inventory losses
+
+Upgrade the H16 training database through `0012_counts` and apply [grant_counts.sql](backend/grant_counts.sql) as migration owner after the earlier grants. Downgrade refuses to remove count history.
+
+1. As owner open **Katalog / Rak dan gudang** and find the original receipt batch. Use **Tampilkan batch kosong untuk opname** to reveal depleted batches. A product without a batch needs its first receipt in **Barang masuk**.
+2. Choose **Opname dan koreksi**. Count one location in base units. Enter the physical quantity remaining after separating the affected goods, select a reason and add a note. For ten packs with two damaged, enter eight. Use a transfer for items simply moved between shelf and warehouse.
+3. **Opname** accepts a match, shortage or surplus. Damage, expiry, loss and family use only allow decreases. Verify undated expiry against the package. Expired stock cannot be added to a shelf. A changed location balance requires a fresh count. Retry a lost response from the same tab.
+4. **Riwayat stok** shows the location, original and final quantities, note and value. Each count snapshots the moving average cost and rounds its absolute value to whole rupiah. The daily report deducts shortages, damage, expiry and loss from the operating result. Family use and surplus are reported separately. Counts do not affect revenue, sales COGS or cash.
+
+The owner endpoint `POST /api/v1/stock-counts` requires an `Idempotency-Key` and fields `product_id`, `lot_id`, `location` (shelf or warehouse), `expected`, `counted`, `reason` (count, damaged, expired, missing or family) and `note`. Use `GET /api/v1/products/{id}/locations?include_empty=true` to include zero balances.
 
 ## H16 daily cash drawer
 
