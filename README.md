@@ -21,7 +21,7 @@ Assumptions include six packs for wholesale pricing, 80% cash probability, trans
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**Local demo · H14** — The React app manages a searchable catalog, cash purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
+**Local demo · H15** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
 
 [Three-minute walkthrough and verification results](docs/demo.md) · [Synthetic forecasting experiment](ml/README.md)
 
@@ -179,6 +179,17 @@ Example request using existing supplier and product IDs
 Use a new key for each new purchase. The first request returns 201. Repeating the same payload and key returns the original receipt with 200. Reusing the key with different data returns 409. If the response is lost, use **Kirim ulang** in the same tab. The pending request survives a reload in session storage. If the tab was closed, check stock history before starting another purchase.
 
 Starting from zero, ten units at IDR 2,500 add IDR 25,000 in inventory. Five more at IDR 2,800 bring the balance to 15 units at an average of IDR 2,600. The server locks balances in product ID order and rounds the moving average to six decimal places.
+
+## H15 supplier payables
+
+After H14, upgrade to `0010_payables` and apply [grant_payables.sql](backend/grant_payables.sql) as the migration owner. Earlier purchases stay fully paid. Downgrade stops if supplier debt or payment records exist.
+
+1. As owner, open **Barang masuk**. Keep **Tunai lunas** for immediate cash purchases. Choose **Tempo** to enter a due date from today onward in Jakarta time and an optional cash advance smaller than the total. Inventory receives the entire purchase value immediately.
+2. Open **Keuangan / Utang pemasok**. The current reminder counts overdue bills, bills due today and bills due in the next seven days, even when viewing an older daily report. Reload to refresh. Reminders appear in the app only.
+3. Search by supplier or receipt number. Open a bill to review payments, enter an installment or choose **Isi sisa penuh**. Record cash or transfer only after paying the supplier elsewhere. The app never moves money. Use **Kirim ulang** after a lost response in the same tab.
+4. Daily reports separate initial cash, newly incurred debt and later payments. Settling a bill leaves inventory, cost of goods sold and operating expenses unchanged.
+
+For deferred purchases, add `due_on` (YYYY-MM-DD) and optionally `advance` (whole rupiah) to the purchase request. List invoices via `GET /api/v1/payables`. Send `purchase_id`, `amount` and `method` (`cash` or `transfer`) to `POST /api/v1/supplier-payments` with an independent `Idempotency-Key` per payment. Reuse that key only to replay the same request.
 
 ## H14 payments and customer credit
 
