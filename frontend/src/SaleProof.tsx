@@ -1,4 +1,5 @@
 import { date, money } from './shop'
+import { ReceiptActions } from './ReceiptActions'
 
 export type SaleReceipt = {
   id: number; number: string; occurred_at: string; total: number; paid: number; change_due: number
@@ -16,5 +17,6 @@ export function SaleProof({ receipt }: { receipt: SaleReceipt }) {
     <div className="receipt-line font-bold">Total<span>{money(receipt.total)}</span></div>
     <div className="receipt-line">Tunai<span>{money(receipt.paid)}</span></div>
     <div className="receipt-line text-lg font-bold text-brand">Kembalian<span>{money(receipt.change_due)}</span></div>
+    <ReceiptActions sale={receipt}/>
   </section>
 }

@@ -6,9 +6,9 @@ from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
-from app.products import database
+from app.products import BARCODE, barcode_conflict, database
 from app.transactions import MAX_RUPIAH
 
 router = APIRouter()
@@ -41,6 +41,7 @@ class ProductUpdate(BaseModel):
     sale_price: int | None = Field(default=None, gt=0, le=MAX_RUPIAH)
     minimum_stock: int | None = Field(default=None, ge=0, le=2**31 - 1)
 
+    barcode: str | None = Field(None, pattern=BARCODE)
     pack_size: int | None = Field(default=None, ge=0, le=2**31 - 1)
     case_size: int | None = Field(default=None, ge=0, le=2**31 - 1)
 
@@ -48,7 +49,7 @@ class ProductUpdate(BaseModel):
     def require_values(self):
         if 1 in (self.pack_size, self.case_size):
             raise ValueError("Invalid package size")
-        if not self.model_fields_set or None in self.model_dump(exclude_unset=True).values():
+        if not self.model_fields_set or None in self.model_dump(exclude_unset=True, exclude={"barcode"}).values():
             raise ValueError("Provide a price or stock threshold")
         return self
 
@@ -58,17 +59,20 @@ def update_product(product_id: int, change: ProductUpdate):
     try:
         with catalog_connection() as db:
             row = db.execute(text("""
-                UPDATE products SET sale_price = coalesce(:sale_price, sale_price),
+                UPDATE products SET barcode = CASE WHEN :set_barcode THEN :barcode ELSE barcode END,
+                                    sale_price = coalesce(:sale_price, sale_price),
                                     minimum_stock = coalesce(:minimum_stock, minimum_stock),
                                     pack_size = coalesce(:pack_size, pack_size),
                                     case_size = coalesce(:case_size, case_size)
-                WHERE id = :id RETURNING id, name, sale_price, minimum_stock, pack_size, case_size
-            """), {"id": product_id, **change.model_dump()}).mappings().first()
+                WHERE id = :id RETURNING id, name, barcode, sale_price, minimum_stock, pack_size, case_size
+            """), {"id": product_id, "set_barcode": "barcode" in change.model_fields_set, **change.model_dump()}).mappings().first()
             if row is None:
                 return JSONResponse(status_code=404, content={
                     "code": "PRODUCT_NOT_FOUND", "message": "Barang tidak ditemukan.",
                 })
             return dict(row)
+    except IntegrityError as exc:
+        return barcode_conflict(exc) or unavailable()
     except SQLAlchemyError:
         return unavailable()
 
@@ -103,13 +107,14 @@ def listing(query, params, page, limit, *, rank_code=False):
 
 @router.get("/products", tags=["Products"])
 def products(q: str = Query("", pattern=r"^[^\x00]*$"),
+             barcode: str | None = Query(None, pattern=BARCODE),
              expiry: Literal["expired", "soon"] | None = None,
              ids: list[int] | None = Query(None, max_length=100),
              status: Literal["habis", "menipis", "aman"] | None = None,
              page: int = Query(1, ge=1), limit: int = Query(20, ge=1, le=100)):
     query = """
         SELECT * FROM (
-            SELECT p.id, p.code, p.name, p.category, p.unit, p.sale_price,
+            SELECT p.id, p.code, p.barcode, p.name, p.category, p.unit, p.sale_price,
                    p.minimum_stock, p.pack_size, p.case_size, b.quantity,
                    coalesce(l.warehouse, 0) AS warehouse, coalesce(l.available, 0) AS available,
                    coalesce(l.expired, 0) AS expired, coalesce(l.soon, 0) AS soon,
@@ -126,7 +131,7 @@ def products(q: str = Query("", pattern=r"^[^\x00]*$"),
                 WHERE shelf > 0 OR warehouse > 0 GROUP BY product_id
             ) l ON l.product_id = p.id
             WHERE (strpos(lower(p.name), lower(:q)) > 0
-               OR strpos(lower(p.code), lower(:q)) > 0)
+               OR strpos(lower(p.code), lower(:q)) > 0 OR p.barcode = :q)
         ) AS catalog
         WHERE true
     """
@@ -134,6 +139,9 @@ def products(q: str = Query("", pattern=r"^[^\x00]*$"),
     if status:
         query += " AND status = :status"
         params["status"] = status
+    if barcode is not None:
+        query += " AND barcode = :barcode"
+        params["barcode"] = barcode
     if expiry:
         query += " AND expired > 0" if expiry == "expired" else " AND soon > 0"
     if ids:

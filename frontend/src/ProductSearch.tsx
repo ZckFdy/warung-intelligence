@@ -1,3 +1,4 @@
+import { Scanner } from './Scanner'
 import { useEffect, useState } from 'react'
 import { Search } from 'lucide-react'
 import { apiFetch } from './shop'
@@ -27,11 +28,14 @@ export async function byId(ids: number[], signal: AbortSignal) {
 }
 
 export function useProductSearch(reload: number) {
+  const [exact, setExact] = useState(false)
   const [query, setText] = useState('')
   const [page, setPage] = useState(1)
   const [result, setResult] = useState<Page>()
   const [failed, setFailed] = useState(false)
-  function setQuery(value: string) {
+  function setQuery(value: string, scanned = false) {
+    setExact(scanned)
+    if (value !== query || scanned !== exact || page !== 1) setResult(undefined)
     setText(value)
     setPage(1)
   }
@@ -40,28 +44,32 @@ export function useProductSearch(reload: number) {
     setResult(undefined)
     setFailed(false)
     const timer = setTimeout(async () => {
-      const params = new URLSearchParams({ q: query.trim(), page: String(page), limit: String(limit) })
+      const params = new URLSearchParams({  [exact ? 'barcode' : 'q']: query.trim(), page: String(page), limit: String(limit) })
       try {
         const data = await request(params, controller.signal)
         if (!controller.signal.aborted) setResult(data)
       } catch {
         if (!controller.signal.aborted) setFailed(true)
       }
-    }, query ? 250 : 0)
+    }, query && !exact ? 250 : 0)
     return () => { clearTimeout(timer); controller.abort() }
-  }, [query, page, reload])
-  return { query, setQuery, page, setPage, result, failed }
+  }, [query, page, reload, exact])
+  return { exact, query, setQuery, page, setPage, result, failed }
 }
 
 export function ProductSearch({ search }: { search: ReturnType<typeof useProductSearch> }) {
   const { query, setQuery, page, setPage, result } = search
   return <>
-    <div className="relative">
+    <div className="flex flex-wrap gap-2">
+    <div className="relative min-w-0 flex-1">
       <Search size={18} className="absolute left-3 top-3 text-slate-500"/>
       <input type="search" aria-label="Cari barang" placeholder="Cari nama atau kode barang"
         value={query} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }}
         onChange={e => setQuery(e.target.value)}/>
     </div>
+    <Scanner onCode={value => setQuery(value, true)}/>
+    </div>
+    {search.exact && <p className="mt-2 text-xs">Barcode · {query}</p>}
     {result && result.total > limit && <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
       <button type="button" className="text-brand" disabled={page <= 1} onClick={() => setPage(page - 1)}>Sebelumnya</button>
       <span aria-live="polite">{(page - 1) * limit + 1}–{(page - 1) * limit + result.items.length} / {result.total}</span>
