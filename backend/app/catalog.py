@@ -42,6 +42,8 @@ class ProductUpdate(BaseModel):
     minimum_stock: int | None = Field(default=None, ge=0, le=2**31 - 1)
 
     barcode: str | None = Field(None, pattern=BARCODE)
+    wholesale_min: int | None = Field(None, ge=0, le=2**31 - 1)
+    wholesale_price: int | None = Field(None, ge=0, le=MAX_RUPIAH)
     pack_size: int | None = Field(default=None, ge=0, le=2**31 - 1)
     case_size: int | None = Field(default=None, ge=0, le=2**31 - 1)
 
@@ -60,11 +62,13 @@ def update_product(product_id: int, change: ProductUpdate):
         with catalog_connection() as db:
             row = db.execute(text("""
                 UPDATE products SET barcode = CASE WHEN :set_barcode THEN :barcode ELSE barcode END,
+                                    wholesale_min = coalesce(:wholesale_min, wholesale_min),
+                                    wholesale_price = coalesce(:wholesale_price, wholesale_price),
                                     sale_price = coalesce(:sale_price, sale_price),
                                     minimum_stock = coalesce(:minimum_stock, minimum_stock),
                                     pack_size = coalesce(:pack_size, pack_size),
                                     case_size = coalesce(:case_size, case_size)
-                WHERE id = :id RETURNING id, name, barcode, sale_price, minimum_stock, pack_size, case_size
+                WHERE id = :id RETURNING id, name, barcode, sale_price, wholesale_min, wholesale_price, minimum_stock, pack_size, case_size
             """), {"id": product_id, "set_barcode": "barcode" in change.model_fields_set, **change.model_dump()}).mappings().first()
             if row is None:
                 return JSONResponse(status_code=404, content={
@@ -72,6 +76,8 @@ def update_product(product_id: int, change: ProductUpdate):
                 })
             return dict(row)
     except IntegrityError as exc:
+        if getattr(exc.orig.diag, "constraint_name", None) == "wholesale_valid":
+            return JSONResponse(status_code=422, content={"message": "Periksa jumlah dan harga grosir."})
         return barcode_conflict(exc) or unavailable()
     except SQLAlchemyError:
         return unavailable()
@@ -115,7 +121,7 @@ def products(q: str = Query("", pattern=r"^[^\x00]*$"),
     query = """
         SELECT * FROM (
             SELECT p.id, p.code, p.barcode, p.name, p.category, p.unit, p.sale_price,
-                   p.minimum_stock, p.pack_size, p.case_size, b.quantity,
+                   p.wholesale_min, p.wholesale_price, p.minimum_stock, p.pack_size, p.case_size, b.quantity,
                    coalesce(l.warehouse, 0) AS warehouse, coalesce(l.available, 0) AS available,
                    coalesce(l.expired, 0) AS expired, coalesce(l.soon, 0) AS soon,
                    CASE WHEN b.quantity = 0 THEN 'habis'

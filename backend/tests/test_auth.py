@@ -40,7 +40,11 @@ def test_access(accounts):
         assert client.get(api + "/products").status_code == 200
         assert client.post(api + "/sales", json={}).status_code == 422
         if role == "helper":
+            assert client.post(api + "/sales", headers={"Idempotency-Key": "bon"}, json={
+                "paid": 0, "customer": "Demo", "items": [{"product_id": 1, "quantity": 1, "expected_price": 1}]
+            }).status_code == 403
             for method, path in [("GET", "/reports/daily"), ("POST", "/expenses"),
+                                 ("GET", "/receivables"), ("POST", "/repayments"),
                                  ("GET", "/products/1/locations"), ("POST", "/transfers"),
                                  ("GET", "/products/1/movements"), ("GET", "/purchases/1"),
                                  ("PATCH", "/products/1"), ("POST", "/products"),

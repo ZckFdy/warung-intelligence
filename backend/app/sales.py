@@ -1,5 +1,6 @@
 """Cash checkout with immutable receipt lines and per-product stock locks."""
-from fastapi import APIRouter, Header, Response
+from app.auth import authorize
+from fastapi import Depends, APIRouter, Header, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import text
@@ -22,10 +23,14 @@ class SaleLine(BaseModel):
 class Sale(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     paid: int = Field(ge=0, le=MAX_RUPIAH)
+    transfer: int | None = Field(None, ge=0, le=MAX_RUPIAH)
+    customer: str | None = Field(None, min_length=1, max_length=100, pattern=r"^[^\x00-\x1f]+$")
     items: list[SaleLine] = Field(min_length=1)
 
     @model_validator(mode="after")
     def distinct_products(self):
+        if self.customer is not None and not self.customer.strip():
+            raise ValueError("Customer required")
         if len({line.product_id for line in self.items}) != len(self.items):
             raise ValueError("Duplicate product")
         return self
@@ -33,7 +38,7 @@ class Sale(BaseModel):
 
 def receipt(db, sale_id):
     header = db.execute(text("""
-        SELECT id, number, occurred_at, total, paid, change_due FROM sales WHERE id = :id
+        SELECT id, number, occurred_at, total, paid, change_due, customer, credit, transfer FROM sales WHERE id = :id
     """), {"id": sale_id}).mappings().first()
     if not header:
         return JSONResponse(status_code=404, content={
@@ -54,7 +59,7 @@ def register(db, key, sale):
 
     # Use the same lock order as receiving. Read the balance after any competing writer.
     rows = db.execute(text("""
-        SELECT p.id, p.code, p.name, p.unit, p.sale_price, b.quantity, b.average_cost
+        SELECT p.id, p.code, p.name, p.unit, p.sale_price, p.wholesale_min, p.wholesale_price, b.quantity, b.average_cost
         FROM products p JOIN stock_balances b ON b.product_id = p.id
         WHERE p.id = ANY(:ids) ORDER BY p.id FOR UPDATE OF b FOR SHARE OF p
     """), {"ids": [line.product_id for line in sale.items]})
@@ -64,28 +69,36 @@ def register(db, key, sale):
         product = products.get(line.product_id)
         if product is None:
             raise Rejected(404, "PRODUCT_NOT_FOUND", "Barang tidak ditemukan.", product_id=line.product_id)
-        if product.sale_price != line.expected_price:
+        price = (product.wholesale_price if product.wholesale_min and line.quantity >= product.wholesale_min
+                 else product.sale_price)
+        if price != line.expected_price:
             raise Rejected(409, "PRICE_CHANGED", f"Harga {product.name} berubah. Periksa harga baru.",
-                           product_id=product.id, sale_price=product.sale_price)
+                           product_id=product.id, sale_price=price)
         if product.quantity < line.quantity:
             raise Rejected(409, "INSUFFICIENT_STOCK", f"Stok {product.name} tersisa {product.quantity}.",
                            product_id=product.id, available=product.quantity)
-        total += product.sale_price * line.quantity
-    if sale.paid < total:
+        total += price * line.quantity
+    transfer = sale.transfer or 0
+    if total > MAX_RUPIAH or transfer > min(sale.paid, total):
+        raise Rejected(422, "INVALID_PAYMENT", "Periksa total dan nominal transfer.")
+    if sale.customer and sale.paid >= total:
+        raise Rejected(422, "NO_BALANCE", "Tidak ada sisa untuk dicatat sebagai bon.")
+    if not sale.customer and sale.paid < total:
         raise Rejected(422, "INSUFFICIENT_PAYMENT", "Uang tunai kurang.",
                        field="paid", shortfall=total - sale.paid)
 
     sale_id, time = db.execute(text("""
-        INSERT INTO sales (number, total, paid, request_id)
-        VALUES (:number, :total, :paid, :request) RETURNING id, occurred_at
-    """), dict(number=f"PJ-{request_id:06d}", total=total, paid=sale.paid, request=request_id)).one()
+        INSERT INTO sales (number, total, paid, request_id, transfer, customer)
+        VALUES (:number, :total, :paid, :request, :transfer, :customer) RETURNING id, occurred_at
+    """), dict(number=f"PJ-{request_id:06d}", total=total, paid=sale.paid, request=request_id,
+               transfer=transfer, customer=sale.customer.strip() if sale.customer else None)).one()
     for line in sale.items:
         product = products[line.product_id]
         item_id = db.scalar(text("""
             INSERT INTO sale_items (sale_id, product_id, code, name, unit, quantity, unit_price, unit_cost)
             VALUES (:sale, :product, :code, :name, :unit, :quantity, :price, :cost) RETURNING id
         """), dict(sale=sale_id, product=product.id, code=product.code, name=product.name,
-                   unit=product.unit, quantity=line.quantity, price=product.sale_price,
+                   unit=product.unit, quantity=line.quantity, price=line.expected_price,
                    cost=product.average_cost))
         allocate(db, item_id, product, line.quantity, time)
         db.execute(text("""
@@ -99,8 +112,10 @@ def register(db, key, sale):
 
 
 @router.post("/sales", status_code=201, responses={200: {"description": "Original receipt"}})
-def checkout(sale: Sale, response: Response,
+def checkout(sale: Sale, response: Response, role: str = Depends(authorize),
              idempotency_key: str = Header(min_length=1, max_length=128, pattern=r"^\S+$")):
+    if sale.customer and role != "owner":
+        return JSONResponse(status_code=403, content={"message": "Bon hanya dapat dibuat pemilik."})
     try:
         with catalog_connection() as db:
             sale_id, created = register(db, idempotency_key, sale)
