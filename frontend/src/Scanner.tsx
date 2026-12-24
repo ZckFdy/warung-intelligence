@@ -4,6 +4,16 @@ import { ScanBarcode, X } from 'lucide-react'
 export function Scanner({ onCode }: { onCode: (value: string) => void }) {
   const [open, setOpen] = useState(false)
   const [error, setError] = useState('')
+  const [torch, setTorch] = useState<boolean | null>(null)
+  async function light() {
+    const stream = video.current?.srcObject as MediaStream | null
+    const track = stream?.getVideoTracks()[0]
+    if (!track) return
+    try {
+      await track.applyConstraints({ advanced: [{ torch: !torch } as MediaTrackConstraintSet] })
+      if (track.readyState === 'live') setTorch(!torch)
+    } catch { setTorch(null) }
+  }
   const video = useRef<HTMLVideoElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const receive = useRef(onCode)
@@ -38,6 +48,8 @@ export function Scanner({ onCode }: { onCode: (value: string) => void }) {
           video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false,
         })
         if (cancelled) return stop()
+        const caps = stream.getVideoTracks()[0]?.getCapabilities?.() as (MediaTrackCapabilities & { torch?: boolean }) | undefined
+        if (caps?.torch) setTorch(false)
         preview.srcObject = stream
         await preview.play()
         if (cancelled) return
@@ -66,7 +78,7 @@ export function Scanner({ onCode }: { onCode: (value: string) => void }) {
 
   return <>
     <button type="button" className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-blush px-3 text-brand"
-      onClick={() => { setError(''); setOpen(true) }}><ScanBarcode size={20}/>Pindai</button>
+      onClick={() => { setError(''); setTorch(null); setOpen(true) }}><ScanBarcode size={20}/>Pindai</button>
     {open && <dialog ref={dialog} aria-label="Pindai barcode" onCancel={() => setOpen(false)}>
       <div className="mb-3 flex items-center justify-between"><strong>Pindai barcode</strong>
         <button type="button" className="p-2" aria-label="Tutup kamera" onClick={() => setOpen(false)}><X/></button>
@@ -75,6 +87,9 @@ export function Scanner({ onCode }: { onCode: (value: string) => void }) {
         <video muted playsInline ref={video} className="min-h-40 w-full"/>
         <div className="absolute inset-x-4 top-1/2 h-0.5 bg-red-500"/>
       </div>
+      {!error && torch !== null && <button type="button" className="mt-3 min-h-11 w-full rounded-xl bg-blush text-brand" aria-pressed={torch} onClick={light}>
+        {torch ? 'Matikan lampu' : 'Nyalakan lampu'}
+      </button>}
       {error ? <p role="alert">{error}</p> : <p className="mt-2 text-sm">Sejajarkan barcode dengan garis merah. Pastikan seluruh kode terlihat.</p>}
     </dialog>}
   </>
