@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './owner'
 
 test('distinguishes database failure from an unreachable API and recovers', async ({ page }) => {
   const endpoint = '**/api/v1/health'

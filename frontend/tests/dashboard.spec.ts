@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './owner'
 import data from '../src/simulation.json' with { type: 'json' }
 
 for (const width of [360, 1280]) {
@@ -6,7 +6,7 @@ for (const width of [360, 1280]) {
     await page.setViewportSize({ width, height: 840 })
     const calls: string[] = []
     page.on('request', request => {
-      if (request.url().includes('/api/')) calls.push(request.url())
+      if (request.url().includes('/api/') && !request.url().endsWith('/auth/session')) calls.push(request.url())
     })
     await page.goto('/')
     await expect(page.getByText('Mode latihan')).toBeVisible()

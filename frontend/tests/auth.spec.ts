@@ -1,0 +1,28 @@
+import { test, expect } from '@playwright/test'
+
+test('helper cannot navigate to financial screens and can sign out', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.route('**/api/v1/auth/session', route => route.fulfill({ status: 401, json: {} }))
+  await page.route('**/api/v1/auth/login', route => {
+    const body = route.request().postDataJSON()
+    expect(body.role).toBe('helper')
+    expect(route.request().headers()['x-lismatrix']).toBe('1')
+    return route.fulfill({ status: body.password === 'incorrect' ? 401 : 200, json: { role: 'helper' } })
+  })
+  await page.route('**/api/v1/auth/logout', route => route.fulfill({ json: { ok: true } }))
+  await page.route('**/api/v1/products?*', route => route.fulfill({ json: { items: [], total: 0 } }))
+  await page.goto('/#keuangan')
+  await page.getByText('Pendamping').click()
+  const password = page.getByLabel('Kata sandi')
+  await password.fill('incorrect')
+  await page.getByText('Masuk', { exact: true }).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await password.fill('sample')
+  await page.getByText('Masuk', { exact: true }).click()
+  await expect(page).toHaveURL(/#kasir$/)
+  await expect(page.getByRole('link', { name: 'Keuangan' })).toHaveCount(0)
+  await page.evaluate(() => { location.hash = '#katalog' })
+  await expect(page).toHaveURL(/#kasir$/)
+  await page.getByText('Keluar').click()
+  await expect(password).toHaveValue('')
+})

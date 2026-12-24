@@ -1,3 +1,4 @@
+import { apiFetch } from './shop'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ChevronLeft, ChevronRight, Package, Plus, Search, Truck, X } from 'lucide-react'
 import { Movements } from './Receiving'
@@ -35,7 +36,7 @@ function EntryForm({ kind, close, saved, editing }: {
     setBusy(true)
     setError('')
     try {
-      const response = await fetch('/api/v1/' + kind + (editing ? '/' + editing.id : ''), {
+      const response = await apiFetch('/api/v1/' + kind + (editing ? '/' + editing.id : ''), {
         method: editing ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload), signal: AbortSignal.timeout(10000),
       })
@@ -105,7 +106,7 @@ export function Catalog() {
       const params = new URLSearchParams({ q: query.trim(), page: String(page) })
       if (status) params.set('status', status)
       try {
-        const response = await fetch('/api/v1/' + kind + '?' + params, {
+        const response = await apiFetch('/api/v1/' + kind + '?' + params, {
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
         })
         if (!response.ok) throw new Error()

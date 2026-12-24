@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './owner'
 
 const blank = { revenue: 0, cogs: 0, gross_profit: 0, operating_expenses: 0, operating_result: 0,
   sales: [], expenses: [] }

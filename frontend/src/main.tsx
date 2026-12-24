@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { CircleAlert, CircleCheck, Clock3, Database, RefreshCw, Server, Store, Boxes, ChartColumn, Wallet, Activity, Truck, ShoppingBasket } from 'lucide-react'
 import { Catalog } from './Catalog'
+import { Session, Account, type Role } from './Session'
 import { Dashboard } from './Dashboard'
 import { Cashier } from './Cashier'
 import { Finance } from './Finance'
@@ -16,13 +17,18 @@ const links = [
   ['keuangan', 'Keuangan', Wallet], ['status', 'Status sistem', Activity],
 ] as const
 
-function Navigation({ route }: { route: string }) {
+function permitted(role: Role, hash: string) {
+  return role === 'owner' || hash === 'kasir' || hash === 'status'
+}
+
+function Navigation({ route, role }: { route: string; role: Role }) {
   return <aside className="sidebar">
     <div className="brand"><Store size={27} aria-hidden="true"/>Lismatrix</div>
-    <nav aria-label="Menu utama">{links.map(([hash, label, Icon]) =>
+    <nav aria-label="Menu utama">{links.filter(([hash]) => permitted(role, hash)).map(([hash, label, Icon]) =>
       <a key={hash} href={'#' + hash} aria-current={route === hash ? 'page' : undefined}>
         <Icon size={19} aria-hidden="true"/>{label}
       </a>)}</nav>
+    <Account role={role}/>
   </aside>
 }
 
@@ -36,8 +42,12 @@ const messages = {
   unexpected: ['Respons tidak sesuai', 'Periksa respons dari endpoint /api/v1/health.'],
 }
 
-function App() {
-  const [route, setRoute] = useState(location.hash)
+function App({ role }: { role: Role }) {
+  const [hash, setRoute] = useState(location.hash)
+  const route = permitted(role, hash.slice(1)) ? hash : '#kasir'
+  useEffect(() => {
+    if (hash !== route) location.replace(route)
+  }, [hash, route])
   const cashier = route === '#kasir'
   const dashboard = !route || route === '#dashboard'
   const catalog = route === '#katalog'
@@ -86,8 +96,8 @@ function App() {
   ]
 
   return <div className="store-app">
-    <Navigation route={dashboard ? 'dashboard' : route.slice(1)}/>
-    {dashboard ? <Dashboard/> : finance ? <Finance/> : cashier ? <Cashier/> : catalog ? <Catalog/> : receiving ? <Receiving/> : <main className="wrap py-9 sm:py-16">
+    <Navigation role={role} route={dashboard ? 'dashboard' : route.slice(1)}/>
+    {dashboard ? <Dashboard/> : finance ? <Finance/> : cashier ? <Cashier role={role}/> : catalog ? <Catalog/> : receiving ? <Receiving/> : <main className="wrap py-9 sm:py-16">
       <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Status sistem</h1>
         <button onClick={refresh} disabled={busy} className="primary text-sm font-bold disabled:opacity-70">
@@ -121,4 +131,4 @@ function App() {
   </div>
 }
 
-createRoot(document.getElementById('root')!).render(<App/>)
+createRoot(document.getElementById('root')!).render(<Session>{role => <App key={role} role={role}/>}</Session>)

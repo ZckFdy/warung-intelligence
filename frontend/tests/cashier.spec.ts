@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './owner'
 
 const product = { id: 1, code: 'MI01', name: 'Mi Instan', unit: 'bungkus', quantity: 10, sale_price: 3500 }
 const proof = {

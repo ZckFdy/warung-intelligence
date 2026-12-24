@@ -1,9 +1,9 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './owner'
 
 for (const width of [360, 1280]) {
   test('shared menu retains its position and current route at ' + width, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 })
-    await page.route('**/api/**', route => route.fulfill({ status: 503, json: {} }))
+    await page.route('**/api/**', route => route.request().url().endsWith('/auth/session') ? route.fallback() : route.fulfill({ status: 503, json: {} }))
     await page.goto('/')
     const menu = page.getByRole('navigation', { name: 'Menu utama' })
     const links = menu.getByRole('link')
