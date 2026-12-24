@@ -114,7 +114,7 @@ export function Cashier({ role }: { role: string }) {
   }
 
   if (receipt) return <main className="wrap catalog max-w-xl py-10">
-    <p role="status" className="mb-4 flex gap-2 font-bold text-emerald-800"><CheckCircle2/>{receipt.credit ? 'Bon tersimpan' : 'Pembayaran berhasil'}</p>
+    <p role="status" className="mb-4 flex gap-2 font-bold text-emerald-800"><CheckCircle2/>{receipt.reversal ? 'Struk telah dikoreksi' : receipt.credit ? 'Bon tersimpan' : 'Pembayaran berhasil'}</p>
     <SaleProof receipt={receipt}/>
     <button className="primary mt-5" onClick={() => {
       setReceipt(undefined); search.setQuery(''); setReload(r => r + 1)
