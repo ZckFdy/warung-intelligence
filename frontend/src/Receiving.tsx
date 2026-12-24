@@ -16,7 +16,7 @@ type Receipt = Terms & {
   number: string; supplier_name: string; occurred_at: string; total: number
   items: (Line & { name: string; unit: string; factor?: number; base_unit?: string; stock_quantity?: number })[]
 }
-type Movement = { reason: keyof typeof reasons; lot_id: number; location: string; expected: number; counted: number; note: string; amount: number; factor?: number; unit?: string; quantity?: number; type: "purchase" | "sale" | "count"; unit_price: number; id: number; source_id: number; number: string; occurred_at: string; delta: number; supplier_name: string; unit_cost: number }
+type Movement = { shelf: number; warehouse: number; expires_on?: string; reason: keyof typeof reasons; lot_id: number; location: string; expected: number; counted: number; note: string; amount: number; factor?: number; unit?: string; quantity?: number; type: "purchase" | "sale" | "count" | "opening"; unit_price: number; id: number; source_id: number; number: string; occurred_at: string; delta: number; supplier_name: string; unit_cost: number }
 type History = { items: Movement[]; total: number; quantity: number; average_cost: number }
 type Pending = Terms & { key: string; supplier_id: number; items: Line[] }
 const storageKey = 'warung.pendingPurchase'
@@ -72,7 +72,13 @@ export function Movements({ product, close }: { product: Product; close: () => v
         </div>
         <h3 className="mb-2 font-bold">Riwayat stok</h3>
         {!history.total && <p>Belum ada mutasi.</p>}
-        {history.items.map(item => item.type === 'count' ? <div className="receipt-line wrap-anywhere text-sm" key={item.id}>
+        {history.items.map(item => item.type === 'opening' ? <div className="receipt-line text-sm" key={item.id}>
+          <div><strong>Stok awal</strong><p>Rak {item.shelf} · Gudang {item.warehouse}</p>
+            <p>Modal {money(item.unit_cost)} / {product.unit}</p>
+            {item.expires_on && <p>Kedaluwarsa {item.expires_on}</p>}
+            <p className="text-xs">{date(item.occurred_at)}</p></div>
+          <strong>+{item.delta} {product.unit}<br/>{money(item.unit_cost * item.delta)}</strong>
+        </div> : item.type === 'count' ? <div className="receipt-line wrap-anywhere text-sm" key={item.id}>
           <div><strong>{reasons[item.reason]} · Batch #{item.lot_id} · {item.location === 'shelf' ? 'Rak' : 'Gudang'}</strong>
             <p>{item.expected} → {item.counted} {product.unit}</p>
             <p>{item.note}</p><p className="text-xs">{date(item.occurred_at)}</p>
