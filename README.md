@@ -2,7 +2,7 @@
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**Current status** — The React app checks connectivity, manages a searchable catalog and records cash purchases with stock history and weighted average costs. Checkout and reporting are planned.
+**Current status** — The React app manages a searchable catalog, cash purchases, stock history and cash checkout with receipts. Daily reports are planned.
 
 ## Run the backend locally
 
@@ -43,7 +43,9 @@ Open another terminal in `backend`. Set `MIGRATION_DATABASE_URL` in the shell or
 
 Revision `0001_catalog` creates products, stock balances and suppliers. Revision `0002_purchases` adds request keys, purchases, purchase items and stock movements. Upgrading from the catalog preserves existing products and balances. The migrations insert no sample data.
 
-After upgrading, run [grant_catalog.sql](backend/grant_catalog.sql) and [grant_purchases.sql](backend/grant_purchases.sql) as the table owner on the same database. Replace `warung_app` in both scripts if your application login has a different name. Repeat this step if you drop and recreate the tables.
+Revision `0003_sales` adds sales and receipt lines, and extends stock movements to include outgoing quantities. It preserves existing purchase history. Downgrading this revision is blocked if sales exist to avoid losing their inventory history.
+
+After upgrading, run [grant_catalog.sql](backend/grant_catalog.sql), [grant_purchases.sql](backend/grant_purchases.sql) and [grant_sales.sql](backend/grant_sales.sql) in order as the table owner on the same database. Replace `warung_app` in the scripts if your application login has a different name. Repeat this step if you drop and recreate the tables.
 
 For integration tests, set `TEST_POSTGRES_URL` in the test shell to a local PostgreSQL URI with permission to create databases. Run `.\.venv\Scripts\python.exe -m pytest -q`. Each integration test creates and removes its own randomly named database. Without this variable, pytest skips the database tests. Downgrading the catalog in a real database drops its tables and data.
 
@@ -94,6 +96,28 @@ Example request using existing supplier and product IDs
 Use a new key for each new purchase. The first request returns 201. Repeating the same payload and key returns the original receipt with 200. Reusing the key with different data returns 409. If the response is lost, use **Kirim ulang** in the same tab. The pending request survives a reload in session storage. If the tab was closed, check stock history before starting another purchase.
 
 Starting from zero, ten units at IDR 2,500 add IDR 25,000 in inventory. Five more at IDR 2,800 bring the balance to 15 units at an average of IDR 2,600. The server locks balances in product ID order and rounds the moving average to six decimal places.
+
+## Cash checkout
+
+Receive stock first. Open [Kasir](http://127.0.0.1:5173/#kasir), choose a product, adjust the quantity, enter cash and press **Bayar**. Use **Uang pas** for exact payment. Open **Katalog → Riwayat stok** and select a sale number to view the saved receipt.
+
+Send a new `Idempotency-Key` header with `POST /api/v1/sales`. Example for a product priced at IDR 3,500 with ten units available
+
+```json
+{
+  "paid": 15000,
+  "items": [{"product_id": 1, "quantity": 3, "expected_price": 3500}]
+}
+```
+
+The receipt shows IDR 10,500 in sales and IDR 4,500 in change. Seven units remain. The server locks balances in product order, verifies prices and saves every line, stock movement and balance change in one transaction. It stores the unit cost and rounds cost of goods sold per line to whole rupiah. Customer receipts omit cost data.
+
+| Result | Action |
+|---|---|
+| 201 or 200 | Save the receipt ID. Retrieve it with `GET /api/v1/sales/{id}`. An identical retry returns the original receipt. |
+| 409 | Review changed prices, insufficient stock or conflicting request keys before retrying. |
+| 422 | Correct input or payment. An underpayment returns the shortfall. |
+| Lost response or 503 | Use **Kirim ulang** in the same tab, including after reload. Check movement history before starting over if the tab was closed. |
 
 ## Run the frontend
 
@@ -174,4 +198,4 @@ Can a regression model predict tomorrow’s unit sales more accurately than sale
 
 ## Availability and limits
 
-The checkout demo is still in development. The first version is intended for a single local operator using cash transactions. Multi-user access, formal accounting, purchasing recommendations and model monitoring are later milestones.
+The demo is intended for a single local operator using cash transactions. Multi-user access, formal accounting, purchasing recommendations and model monitoring are later milestones.

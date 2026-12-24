@@ -1,0 +1,121 @@
+"""Cash checkout with immutable receipt lines and per-product stock locks."""
+from fastapi import APIRouter, Header, Response
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.catalog import catalog_connection, unavailable
+from app.transactions import MAX_QUANTITY, MAX_RUPIAH, Rejected, claim_request
+
+router = APIRouter(tags=["Sales"])
+
+
+class SaleLine(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    product_id: int = Field(gt=0, le=2**63 - 1)
+    quantity: int = Field(gt=0, le=MAX_QUANTITY)
+    expected_price: int = Field(gt=0, le=MAX_RUPIAH)
+
+
+class Sale(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    paid: int = Field(ge=0, le=MAX_RUPIAH)
+    items: list[SaleLine] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def distinct_products(self):
+        if len({line.product_id for line in self.items}) != len(self.items):
+            raise ValueError("Duplicate product")
+        return self
+
+
+def receipt(db, sale_id):
+    header = db.execute(text("""
+        SELECT id, number, occurred_at, total, paid, change_due FROM sales WHERE id = :id
+    """), {"id": sale_id}).mappings().first()
+    if not header:
+        return JSONResponse(status_code=404, content={
+            "code": "SALE_NOT_FOUND", "message": "Struk tidak ditemukan.",
+        })
+    items = db.execute(text("""
+        SELECT product_id, code, name, unit, quantity, unit_price, subtotal
+        FROM sale_items WHERE sale_id = :id ORDER BY id
+    """), {"id": sale_id})
+    return {**header, "items": [dict(row) for row in items.mappings()]}
+
+
+def register(db, key, sale):
+    request_id, created = claim_request(db, key, "sale", sale)
+    if not created:
+        return db.execute(text("SELECT id FROM sales WHERE request_id = :id"),
+                          {"id": request_id}).scalar_one(), False
+
+    # Use the same lock order as receiving. Read the balance after any competing writer.
+    rows = db.execute(text("""
+        SELECT p.id, p.code, p.name, p.unit, p.sale_price, b.quantity, b.average_cost
+        FROM products p JOIN stock_balances b ON b.product_id = p.id
+        WHERE p.id = ANY(:ids) ORDER BY p.id FOR UPDATE OF b
+    """), {"ids": [line.product_id for line in sale.items]})
+    products = {row.id: row for row in rows}
+    total = 0
+    for line in sale.items:
+        product = products.get(line.product_id)
+        if product is None:
+            raise Rejected(404, "PRODUCT_NOT_FOUND", "Barang tidak ditemukan.", product_id=line.product_id)
+        if product.sale_price != line.expected_price:
+            raise Rejected(409, "PRICE_CHANGED", f"Harga {product.name} berubah. Periksa harga baru.",
+                           product_id=product.id, sale_price=product.sale_price)
+        if product.quantity < line.quantity:
+            raise Rejected(409, "INSUFFICIENT_STOCK", f"Stok {product.name} tersisa {product.quantity}.",
+                           product_id=product.id, available=product.quantity)
+        total += product.sale_price * line.quantity
+    if sale.paid < total:
+        raise Rejected(422, "INSUFFICIENT_PAYMENT", "Uang tunai kurang.",
+                       field="paid", shortfall=total - sale.paid)
+
+    sale_id, time = db.execute(text("""
+        INSERT INTO sales (number, total, paid, request_id)
+        VALUES (:number, :total, :paid, :request) RETURNING id, occurred_at
+    """), dict(number=f"PJ-{request_id:06d}", total=total, paid=sale.paid, request=request_id)).one()
+    for line in sale.items:
+        product = products[line.product_id]
+        item_id = db.scalar(text("""
+            INSERT INTO sale_items (sale_id, product_id, code, name, unit, quantity, unit_price, unit_cost)
+            VALUES (:sale, :product, :code, :name, :unit, :quantity, :price, :cost) RETURNING id
+        """), dict(sale=sale_id, product=product.id, code=product.code, name=product.name,
+                   unit=product.unit, quantity=line.quantity, price=product.sale_price,
+                   cost=product.average_cost))
+        db.execute(text("""
+            UPDATE stock_balances SET quantity = quantity - :quantity WHERE product_id = :product
+        """), dict(product=product.id, quantity=line.quantity))
+        db.execute(text("""
+            INSERT INTO stock_movements (product_id, sale_item_id, delta, occurred_at)
+            VALUES (:product, :item, :delta, :time)
+        """), dict(product=product.id, item=item_id, delta=-line.quantity, time=time))
+    return sale_id, True
+
+
+@router.post("/sales", status_code=201, responses={200: {"description": "Original receipt"}})
+def checkout(sale: Sale, response: Response,
+             idempotency_key: str = Header(min_length=1, max_length=128, pattern=r"^\S+$")):
+    try:
+        with catalog_connection() as db:
+            sale_id, created = register(db, idempotency_key, sale)
+            response.status_code = 201 if created else 200
+            return receipt(db, sale_id)
+    except Rejected as exc:
+        return JSONResponse(status_code=exc.status, content={
+            "code": exc.code, "message": exc.message, **exc.details,
+        })
+    except SQLAlchemyError:
+        return unavailable()
+
+
+@router.get("/sales/{sale_id}")
+def get_sale(sale_id: int):
+    try:
+        with catalog_connection() as db:
+            return receipt(db, sale_id)
+    except SQLAlchemyError:
+        return unavailable()

@@ -57,6 +57,13 @@ nav a[aria-current], nav a:hover { background: #e2f5eb; color: #10644e; }
 .menipis { color: #864917; background: #fff0d4; }
 .aman { color: #087650; background: #e2f8ec; }
 .paper { min-width: 0; background: white; padding: 24px; border: 1px solid #dfe6e1; border-radius: 16px; }
+.stock-choice {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center; gap: 10px; width: 100%; text-align: left;
+  padding: 16px 8px; border-bottom: 1px solid #e2e8e4; overflow-wrap: anywhere;
+}
+.stock-choice:enabled:hover { background: #edf6f1; }
+.catalog .stock-choice:disabled { opacity: .8; }
 .purchase-row { display: grid; grid-template-columns: 2fr 1fr 1.45fr 1fr auto; gap: 16px; align-items: end; margin: 22px 0; border-block: 1px solid #e2e8e4; padding: 22px 0; }
 .purchase-row button { padding: 12px 4px; color: #a1342a; }
 .purchase-row select { min-width: 0; width: 100%; }

@@ -1,6 +1,5 @@
 """Record one cash purchase and all stock changes in one transaction."""
 from decimal import Decimal, ROUND_HALF_UP, localcontext
-from hashlib import sha256
 
 from fastapi import APIRouter, Header, Query, Response
 from fastapi.responses import JSONResponse
@@ -9,10 +8,9 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.catalog import catalog_connection, unavailable
+from app.transactions import MAX_QUANTITY, MAX_RUPIAH, Rejected, claim_request
 
 router = APIRouter(tags=["Purchases"])
-MAX_QUANTITY = 2**31 - 1
-MAX_RUPIAH = 2**53 - 1  # Keep integer amounts exact in JavaScript.
 
 
 class Line(BaseModel):
@@ -40,11 +38,6 @@ class Purchase(BaseModel):
         return self
 
 
-class Rejected(Exception):
-    def __init__(self, status, code, message):
-        self.status, self.code, self.message = status, code, message
-
-
 def receipt(db, purchase_id):
     header = db.execute(text("""
         SELECT id, number, supplier_id, supplier_name, occurred_at, total
@@ -62,22 +55,10 @@ def receipt(db, purchase_id):
 
 
 def register(db, key, purchase):
-    fingerprint = sha256(purchase.model_dump_json().encode()).hexdigest()
-    # The unique index waits for a simultaneous writer to commit or roll back.
-    request_id = db.scalar(text("""
-        INSERT INTO requests (key, operation, payload_fingerprint)
-        VALUES (:key, 'purchase', :fingerprint)
-        ON CONFLICT (key) DO NOTHING RETURNING id
-    """), {"key": key, "fingerprint": fingerprint})
-    if request_id is None:
-        original = db.scalar(text("""
-            SELECT p.id FROM requests r JOIN purchases p ON p.request_id = r.id
-            WHERE r.key = :key AND r.operation = 'purchase'
-              AND r.payload_fingerprint = :fingerprint
-        """), {"key": key, "fingerprint": fingerprint})
-        if original is None:
-            raise Rejected(409, "KEY_CONFLICT", "Kunci sudah dipakai untuk transaksi lain.")
-        return original, False
+    request_id, created = claim_request(db, key, "purchase", purchase)
+    if not created:
+        return db.execute(text("SELECT id FROM purchases WHERE request_id = :id"),
+                          {"id": request_id}).scalar_one(), False
 
     supplier = db.scalar(text("SELECT name FROM suppliers WHERE id = :id"),
                          {"id": purchase.supplier_id})
@@ -165,10 +146,16 @@ def movements(product_id: int, page: int = Query(1, ge=1), limit: int = Query(20
                 })
             count = db.scalar(text("SELECT count(*) FROM stock_movements WHERE product_id = :id"), args)
             rows = db.execute(text("""
-                SELECT m.id, m.delta, m.occurred_at, 'purchase' AS type, p.id AS source_id,
-                       p.number, p.supplier_name, i.unit_cost
-                FROM stock_movements m JOIN purchase_items i ON m.purchase_item_id = i.id
-                JOIN purchases p ON i.purchase_id = p.id WHERE m.product_id = :id
+                SELECT m.id, m.delta, m.occurred_at,
+                       CASE WHEN m.delta > 0 THEN 'purchase' ELSE 'sale' END AS type,
+                       coalesce(p.id, s.id) AS source_id, coalesce(p.number, s.number) AS number,
+                       p.supplier_name, i.unit_cost, si.unit_price
+                FROM stock_movements m
+                LEFT JOIN purchase_items i ON m.purchase_item_id = i.id
+                LEFT JOIN purchases p ON i.purchase_id = p.id
+                LEFT JOIN sale_items si ON m.sale_item_id = si.id
+                LEFT JOIN sales s ON si.sale_id = s.id
+                WHERE m.product_id = :id
                 ORDER BY m.occurred_at DESC, m.id DESC LIMIT :limit OFFSET :offset
             """), args)
             return {**stock, "total": count, "page": page, "limit": limit,

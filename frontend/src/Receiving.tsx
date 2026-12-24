@@ -1,3 +1,5 @@
+import { date, money, options, read } from './shop'
+import { SaleProof, type SaleReceipt } from './SaleProof'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { CheckCircle2, Plus, Trash2, X } from 'lucide-react'
 
@@ -8,30 +10,10 @@ type Receipt = {
   number: string; supplier_name: string; occurred_at: string; total: number
   items: (Line & { name: string; unit: string })[]
 }
-type Movement = { id: number; source_id: number; number: string; occurred_at: string; delta: number; supplier_name: string; unit_cost: number }
+type Movement = { type: "purchase" | "sale"; unit_price: number; id: number; source_id: number; number: string; occurred_at: string; delta: number; supplier_name: string; unit_cost: number }
 type History = { items: Movement[]; total: number; quantity: number; average_cost: number }
 type Pending = { key: string; supplier_id: number; items: Line[] }
 const storageKey = 'warung.pendingPurchase'
-const money = (value: number) => 'Rp' + value.toLocaleString('id-ID', { maximumFractionDigits: 6 })
-const date = (value: string) => new Date(value).toLocaleString('id-ID', {
-  dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta',
-}) + ' WIB'
-
-async function read(path: string) {
-  const res = await fetch('/api/v1/' + path, { signal: AbortSignal.timeout(10000), cache: 'no-store' })
-  if (!res.ok) throw new Error()
-  return res.json()
-}
-
-async function options<T>(path: string) {
-  const rows: T[] = []
-  for (let page = 1; ; page++) {
-    const result = await read(path + '?limit=100&page=' + page)
-    rows.push(...result.items)
-    if (rows.length >= result.total || !result.items.length) return rows
-  }
-}
-
 function Proof({ receipt }: { receipt: Receipt }) {
   return <section className="paper">
     <h2 className="text-xl font-extrabold">Bukti pembelian · {receipt.number}</h2>
@@ -48,8 +30,8 @@ export function Movements({ product, close }: { product: Product; close: () => v
   const dialog = useRef<HTMLDialogElement>(null)
   const [page, setPage] = useState(1)
   const [history, setHistory] = useState<History>()
-  const [selected, setSelected] = useState(0)
-  const [receipt, setReceipt] = useState<Receipt>()
+  const [selected, setSelected] = useState("")
+  const [receipt, setReceipt] = useState<Receipt | SaleReceipt>()
   const [error, setError] = useState(false)
   useEffect(() => { dialog.current?.showModal() }, [])
   useEffect(() => {
@@ -57,7 +39,7 @@ export function Movements({ product, close }: { product: Product; close: () => v
     setError(false)
     setReceipt(undefined)
     setHistory(undefined)
-    const path = selected ? 'purchases/' + selected : 'products/' + product.id + '/movements?limit=10&page=' + page
+    const path = selected || 'products/' + product.id + '/movements?limit=10&page=' + page
     read(path).then(data => {
       if (active) selected ? setReceipt(data) : setHistory(data)
     }).catch(() => { if (active) setError(true) })
@@ -67,19 +49,19 @@ export function Movements({ product, close }: { product: Product; close: () => v
   return <dialog ref={dialog} aria-label="Riwayat stok" onCancel={close}>
     <div className="flex justify-between gap-3"><h2 className="text-lg font-bold">{product.name} · {product.code}</h2>
       <button onClick={close} aria-label="Tutup"><X/></button></div>
-    {selected > 0 && <button className="my-4 underline" onClick={() => setSelected(0)}>Kembali ke riwayat</button>}
+    {selected && <button className="my-4 underline" onClick={() => setSelected('')}>Kembali ke riwayat</button>}
     {error ? <p role="alert">Data gagal dimuat. Buka kembali riwayat untuk mencoba lagi.</p>
-      : receipt ? <Proof receipt={receipt}/> : history ? <>
+      : receipt ? ("paid" in receipt ? <SaleProof receipt={receipt}/> : <Proof receipt={receipt}/>) : history ? <>
         <div className="my-4 rounded-xl bg-[#e2f5eb] p-4 text-sm">
           <strong>Stok {history.quantity} {product.unit}</strong>
           <p>Biaya rata-rata {money(history.average_cost)} per {product.unit}</p>
         </div>
         <h3 className="mb-2 font-bold">Riwayat stok</h3>
         {!history.total && <p>Belum ada mutasi.</p>}
-        {history.items.map(item => <button className="receipt-line w-full text-left" key={item.id} onClick={() => setSelected(item.source_id)}>
-          <div><span className="text-emerald-800 underline">{item.number}</span> · {item.supplier_name}
+        {history.items.map(item => <button className="receipt-line w-full text-left" key={item.id} onClick={() => setSelected((item.type === 'sale' ? 'sales/' : 'purchases/') + item.source_id)}>
+          <div><span className="text-emerald-800 underline">{item.number}</span> · {item.type === 'sale' ? 'Penjualan' : item.supplier_name}
             <p className="text-xs font-normal">{date(item.occurred_at)}</p></div>
-          <span>+{item.delta} × {money(item.unit_cost)}</span>
+          <span>{item.delta > 0 ? '+' : ''}{item.delta} × {money(item.type === 'sale' ? item.unit_price : item.unit_cost)}</span>
         </button>)}
         {history.total > 10 && <div className="flex justify-between">
           <button disabled={page === 1} onClick={() => setPage(page - 1)}>Sebelumnya</button>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { CircleAlert, CircleCheck, Clock3, Database, RefreshCw, Server, Store } from 'lucide-react'
 import { Catalog } from './Catalog'
+import { Cashier } from './Cashier'
 import { Receiving } from './Receiving'
 import { checkHealth, type Health } from './health'
 import '@fontsource-variable/plus-jakarta-sans'
@@ -19,6 +20,7 @@ const messages = {
 
 function App() {
   const [route, setRoute] = useState(location.hash)
+  const cashier = route === '#kasir'
   const catalog = route === '#katalog'
   const receiving = route === '#barang-masuk'
   useEffect(() => {
@@ -27,8 +29,8 @@ function App() {
     return () => window.removeEventListener('hashchange', navigate)
   }, [])
   useEffect(() => {
-    document.title = (catalog ? 'Katalog' : receiving ? 'Barang masuk' : 'Status sistem') + ' · Warung Intelligence'
-  }, [catalog, receiving])
+    document.title = (cashier ? 'Kasir' : catalog ? 'Katalog' : receiving ? 'Barang masuk' : 'Status sistem') + ' · Warung Intelligence'
+  }, [cashier, catalog, receiving])
   const [status, setStatus] = useState<Health | 'loading'>('loading')
   const [checked, setChecked] = useState('')
   const [busy, setBusy] = useState(false)
@@ -68,13 +70,14 @@ function App() {
           Warung Intelligence
         </div>
         <nav className="flex gap-2 text-sm font-bold">
+          <a href="#kasir" aria-current={cashier ? 'page' : undefined}>Kasir</a>
           <a href="#katalog" aria-current={catalog ? 'page' : undefined}>Katalog</a>
           <a href="#barang-masuk" aria-current={receiving ? 'page' : undefined}>Barang masuk</a>
-          <a href="#status" aria-current={!catalog && !receiving ? 'page' : undefined}>Status sistem</a>
+          <a href="#status" aria-current={!cashier && !catalog && !receiving ? 'page' : undefined}>Status sistem</a>
         </nav>
       </div>
     </header>
-    {catalog ? <Catalog/> : receiving ? <Receiving/> : <main className="wrap py-9 sm:py-16">
+    {cashier ? <Cashier/> : catalog ? <Catalog/> : receiving ? <Receiving/> : <main className="wrap py-9 sm:py-16">
       <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Status sistem</h1>
         <button onClick={refresh} disabled={busy} className="flex cursor-pointer items-center gap-2 rounded-xl bg-[#10644e] px-5 py-3 text-sm font-bold text-white hover:bg-[#084c3a] disabled:opacity-70">

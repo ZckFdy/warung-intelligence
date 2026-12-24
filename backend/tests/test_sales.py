@@ -1,0 +1,96 @@
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import psycopg
+import pytest
+from alembic import command
+from alembic.config import Config
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+client = TestClient(app)
+url = "/api/v1/sales"
+line = dict(product_id=1, quantity=3, expected_price=3500)
+
+
+def sell(key, *items, paid=15000):
+    return client.post(url, headers={"Idempotency-Key": key}, json={"items": items, "paid": paid})
+
+
+def history():
+    return client.get("/api/v1/products/1/movements").json()
+
+
+@pytest.fixture
+def stock(empty_database, monkeypatch):
+    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    command.upgrade(config, "0002_purchases")
+    monkeypatch.setenv("DATABASE_URL", empty_database)
+    assert client.post("/api/v1/suppliers", json={"name": "Toko Jaya"}).status_code == 201
+    for code in ["MI01", "SU01"]:
+        assert client.post("/api/v1/products", json=dict(code=code, name=code, unit="pcs",
+                           sale_price=3500, minimum_stock=7)).status_code == 201
+    response = client.post("/api/v1/purchases", headers={"Idempotency-Key": "receive"},
+                           json={"supplier_id": 1, "items": [
+                               dict(product_id=1, quantity=10, unit_cost=2500),
+                               dict(product_id=2, quantity=2, unit_cost=1000)]})
+    assert response.status_code == 201
+    command.upgrade(config, "head")
+    return empty_database
+
+
+def test_receipt_history_retry_and_cost(stock):
+    with ThreadPoolExecutor(2) as pool:
+        replies = list(pool.map(lambda _: sell("cash", line), range(2)))
+    assert sorted(r.status_code for r in replies) == [200, 201]
+    proof = replies[0].json()
+    assert proof == replies[1].json()
+    assert (proof["total"], proof["paid"], proof["change_due"]) == (10500, 15000, 4500)
+    assert "unit_cost" not in proof["items"][0]
+    assert sell("cash", line, paid=11000).status_code == 409
+    assert sell("receive", line).status_code == 409
+    movements = history()
+    assert movements["quantity"] == 7 and movements["average_cost"] == 2500
+    assert [m["delta"] for m in movements["items"]] == [-3, 10]
+    assert movements["items"][0]["source_id"] == proof["id"]
+    with psycopg.connect(stock) as db:
+        assert db.execute("SELECT unit_cost, cogs FROM sale_items").fetchone() == (2500, 7500)
+        db.execute("UPDATE products SET name='Changed', sale_price=4000")
+    assert client.get(f"{url}/{proof['id']}").json() == proof
+    assert sell("cash", line).json() == proof
+    assert sell("new", line).json()["sale_price"] == 4000
+
+
+def test_competing_sales(stock):
+    assert sell("first", line).status_code == 201
+    with ThreadPoolExecutor(2) as pool:
+        replies = list(pool.map(lambda key: sell(key, dict(line, quantity=4)), ["a", "b"]))
+    assert sorted(r.status_code for r in replies) == [201, 409]
+    assert history()["quantity"] == 3
+
+
+def test_rejection_and_database_rollback(stock):
+    short = sell("cart", line, paid=10000)
+    assert short.status_code == 422 and short.json()["shortfall"] == 500
+    assert sell("cart", line, dict(line, product_id=2)).status_code == 409
+    assert sell("cart", dict(line, expected_price=3000)).status_code == 409
+    assert sell("cart", dict(line, product_id=99)).status_code == 404
+    second = dict(line, product_id=2, quantity=1)
+    with psycopg.connect(stock, autocommit=True) as db:
+        db.execute("ALTER TABLE stock_movements ADD CONSTRAINT fail_second CHECK(product_id <> 2) NOT VALID")
+        assert sell("cart", line, second).status_code == 503
+        assert history()["quantity"] == 10
+        assert db.execute("SELECT count(*) FROM sales").fetchone() == (0,)
+        assert db.execute("SELECT count(*) FROM sale_items").fetchone() == (0,)
+        assert db.execute("SELECT count(*) FROM requests").fetchone() == (1,)
+        db.execute("ALTER TABLE stock_movements DROP CONSTRAINT fail_second")
+        db.execute("UPDATE stock_balances SET average_cost=2500.5 WHERE product_id=1")
+        assert sell("cart", line, second).status_code == 201
+        assert db.execute("SELECT cogs FROM sale_items WHERE product_id=1").fetchone() == (7502,)
+
+
+def test_validation():
+    assert client.post(url, json={"paid": 15000, "items": [line]}).status_code == 422
+    for items in [[], [line, line], [dict(line, quantity=0)], [dict(line, quantity=True)]]:
+        assert sell("invalid", *items).status_code == 422

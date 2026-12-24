@@ -1,0 +1,35 @@
+"""Shared request deduplication for stock-changing operations."""
+from hashlib import sha256
+
+from sqlalchemy import text
+
+MAX_QUANTITY = 2**31 - 1
+MAX_RUPIAH = 2**53 - 1  # Keep integer amounts exact in JavaScript.
+
+
+class Rejected(Exception):
+    def __init__(self, status, code, message, **details):
+        self.status, self.code, self.message = status, code, message
+        self.details = details
+
+
+def claim_request(db, key, operation, payload):
+    """Return the request ID and whether this transaction won the unique key."""
+    args = dict(key=key, operation=operation,
+                fingerprint=sha256(payload.model_dump_json().encode()).hexdigest())
+    request_id = db.scalar(text("""
+        INSERT INTO requests (key, operation, payload_fingerprint)
+        VALUES (:key, :operation, :fingerprint)
+        ON CONFLICT (key) DO NOTHING RETURNING id
+    """), args)
+    if request_id is not None:
+        return request_id, True
+
+    # A concurrent INSERT finishes before ON CONFLICT returns. Read its committed row.
+    original = db.scalar(text("""
+        SELECT id FROM requests WHERE key = :key AND operation = :operation
+            AND payload_fingerprint = :fingerprint
+    """), args)
+    if original is None:
+        raise Rejected(409, "KEY_CONFLICT", "Kunci sudah dipakai untuk transaksi lain.")
+    return original, False
