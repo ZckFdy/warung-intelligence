@@ -1,6 +1,6 @@
 # v0.1.0 · Local cash checkout demo
 
-Run this on a private computer with fictional records. Anyone who can reach the API can read and change data. Keep both servers on loopback. The demo has no login, role checks, returns or tested recovery procedure.
+Run this on a private computer with fictional records. The original v0.1.0 tag predates authentication. On current main, [configure accounts](../README.md#local-accounts) and sign in as Pemilik. Keep both servers on loopback. Returns and disaster recovery remain untested.
 
 ## Three-minute walkthrough
 

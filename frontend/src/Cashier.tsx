@@ -1,3 +1,4 @@
+import { apiFetch } from './shop'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Banknote, CheckCircle2, Minus, Plus, RefreshCw, Search, ShoppingBasket, Trash2 } from 'lucide-react'
 import { money, options } from './shop'
@@ -6,9 +7,9 @@ import { SaleProof, type SaleReceipt } from './SaleProof'
 type Product = { id: number; name: string; code: string; unit: string; quantity: number; sale_price: number }
 type Row = { product: Product; count: number }
 type Pending = { key: string; cart: Row[]; cash: string }
-const storageKey = 'warung.pendingSale'
 
-export function Cashier() {
+export function Cashier({ role }: { role: string }) {
+  const storageKey = role === 'owner' ? 'warung.pendingSale' : 'warung.pendingSale.helper'
   const [pending, setPending] = useState<Pending | null>(() => JSON.parse(sessionStorage.getItem(storageKey) || 'null'))
   const [cart, setCart] = useState<Row[]>(pending?.cart || [])
   const [cash, setCash] = useState(pending?.cash || '')
@@ -59,7 +60,7 @@ export function Cashier() {
     try {
       sessionStorage.setItem(storageKey, JSON.stringify(attempt))
       setPending(attempt)
-      const response = await fetch('/api/v1/sales', {
+      const response = await apiFetch('/api/v1/sales', {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': attempt.key },
         body: JSON.stringify({ items, paid: Number(attempt.cash) }),
         signal: AbortSignal.timeout(12000),
@@ -122,7 +123,7 @@ export function Cashier() {
             })}
         </div>
         {products?.every(p => !p.quantity) && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm">
-          Stok kosong. <a className="font-bold underline" href="#barang-masuk">Catat barang masuk</a>
+          Stok kosong. {role === 'owner' && <a className="font-bold underline" href="#barang-masuk">Catat barang masuk</a>}
         </p>}
       </section>
       <form className="paper" onSubmit={pay}>

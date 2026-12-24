@@ -1,0 +1,73 @@
+from pathlib import Path
+import secrets
+
+from alembic import command
+from alembic.config import Config
+from fastapi.testclient import TestClient
+import psycopg
+import pytest
+
+from app.accounts import set_password
+from app.main import app
+
+api = "/api/v1"
+auth = api + "/auth"
+headers = {"X-Lismatrix": "1"}
+
+
+@pytest.fixture
+def accounts(empty_database, monkeypatch):
+    command.upgrade(Config(str(Path(__file__).resolve().parents[1] / "alembic.ini")), "head")
+    monkeypatch.setenv("DATABASE_URL", empty_database)
+    password = secrets.token_urlsafe(20)
+    with psycopg.connect(empty_database) as db:
+        for role in ("helper", "owner"):
+            set_password(db, role, password)
+    with TestClient(app, headers=headers) as client:
+        yield client, password, empty_database
+
+
+def test_access(accounts):
+    client, password, uri = accounts
+    assert client.get(api + "/products").status_code == 401
+    assert client.get(api + "/health").status_code == 200
+    for role in ("helper", "owner"):
+        payload = dict(role=role, password=password)
+        assert TestClient(app).post(auth + "/login", json=payload).status_code == 403
+        login = client.post(auth + "/login", json=payload)
+        assert "HttpOnly" in login.headers["set-cookie"]
+        assert client.get(auth + "/session").json() == {"role": role}
+        assert client.get(api + "/products").status_code == 200
+        assert client.post(api + "/sales", json={}).status_code == 422
+        if role == "helper":
+            for method, path in [("GET", "/reports/daily"), ("POST", "/expenses"),
+                                 ("GET", "/products/1/movements"), ("GET", "/purchases/1"),
+                                 ("PATCH", "/products/1"), ("POST", "/products"),
+                                 ("GET", "/suppliers"), ("GET", "/sales/1")]:
+                assert client.request(method, api + path).status_code == 403
+        else:
+            assert client.get(api + "/reports/daily?date=2026-01-01").status_code == 200
+        cookie = client.cookies.get("lismatrix_session")
+        assert client.post(auth + "/logout").status_code == 200
+        assert client.get(auth + "/session", headers={"Cookie": "lismatrix_session=" + cookie}).status_code == 401
+
+
+def test_lock_expiry_and_rotation(accounts):
+    client, password, uri = accounts
+
+    def login(value):
+        return client.post(auth + "/login", json=dict(role="owner", password=value)).status_code
+
+    for _ in range(5):
+        assert login("incorrect") == 401
+    assert login(password) == 429
+    with psycopg.connect(uri) as db:
+        db.execute("UPDATE staff SET locked_until = now() - interval '1 second'")
+    assert login(password) == 200
+    with psycopg.connect(uri) as db:
+        db.execute("UPDATE staff_sessions SET expires_at = now() - interval '1 second'")
+    assert client.get(auth + "/session").status_code == 401
+    assert login(password) == 200
+    with psycopg.connect(uri) as db:
+        set_password(db, "owner", secrets.token_urlsafe(20))
+    assert client.get(auth + "/session").status_code == 401

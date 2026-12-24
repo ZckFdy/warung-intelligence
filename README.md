@@ -1,6 +1,6 @@
 # Lismatrix
 
-The [local dashboard](http://127.0.0.1:5173/) uses a bundled synthetic summary. Run the [frontend](#run-the-frontend) to explore it without PostgreSQL. Select a month or tap a bar to compare revenue and cost of goods sold. Stock is a December 31 snapshot. Other screens use the local API and do not update this practice dashboard.
+The [local dashboard](http://127.0.0.1:5173/) uses a bundled synthetic summary. Sign in as Pemilik after [account setup](#local-accounts). Select a month or tap a bar to compare revenue and cost of goods sold. Stock is a December 31 snapshot. Other screens use the local API and do not update this practice dashboard.
 
 [Mobile retail roadmap](docs/lismatrix.md) · [Simulation generator](simulation/generate.py)
 
@@ -21,7 +21,7 @@ Assumptions include six packs for wholesale pricing, 80% cash probability, trans
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**v0.1.0 · Local demo** — The React app manages a searchable catalog, cash purchases, stock history, cash checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. The demo has no authentication or user roles.
+**Local demo · H9** — The React app manages a searchable catalog, cash purchases, stock history, cash checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
 
 [Three-minute walkthrough and verification results](docs/demo.md) · [Synthetic forecasting experiment](ml/README.md)
 
@@ -72,6 +72,21 @@ After upgrading, run [grant_catalog.sql](backend/grant_catalog.sql), [grant_purc
 
 For integration tests, set `TEST_POSTGRES_URL` in the test shell to a local PostgreSQL URI with permission to create databases. Run `.\.venv\Scripts\python.exe -m pytest -q`. Each integration test creates and removes its own randomly named database. Without this variable, pytest skips the database tests. Downgrading the catalog in a real database drops its tables and data.
 
+## Local accounts
+
+Upgrade to revision `0005_auth` and run [grant_auth.sql](backend/grant_auth.sql) as the migration owner after the four earlier grants. In `backend`, use the same migration configuration to create or rotate each account. The commands prompt privately for 12–128 characters and revoke existing sessions for that role.
+
+```powershell
+.\.venv\Scripts\python.exe -m app.accounts owner
+.\.venv\Scripts\python.exe -m app.accounts helper
+```
+
+- **Pemilik** has access to all six screens.
+- **Pendamping** can view selling prices and availability in Kasir, submit sales and check Status sistem. Financial reports, receiving, catalog administration, historical receipts and costs are restricted to the owner.
+- Sessions use an HttpOnly SameSite Strict cookie lasting eight hours. Five consecutive failed passwords lock that role for five minutes. Use Keluar on shared devices and close the browser after resolving pending transactions.
+- API clients must retain cookies and send `X-Lismatrix: 1` with writes, including POST to `/api/v1/auth/login` (JSON fields `role` and `password`) and `/api/v1/auth/logout`. GET `/api/v1/auth/session` returns the role. Health is public. The examples below assume an authenticated owner.
+- This is a two-account local demo. The dashboard summary is bundled synthetic data. Browser storage can retain pending operations. Use separate browser profiles on shared machines. No individual employee audit trail or remote deployment is provided.
+
 ## Catalog API
 
 | Endpoint | Behavior |
@@ -84,7 +99,7 @@ For integration tests, set `TEST_POSTGRES_URL` in the test shell to a local Post
 
 Both lists return `items`, `total`, `page` and `limit`, newest first. Searches ignore case. Pagination starts at page 1 with 20 items by default and up to 100 per page. Stock status is `habis` at zero, `menipis` above zero through the minimum, and `aman` above the minimum.
 
-Send a JSON request to `POST /api/v1/products` using [Swagger UI](http://127.0.0.1:8000/docs).
+Send a JSON request to `POST /api/v1/products` using an authenticated HTTP client.
 
 ```json
 {
@@ -196,4 +211,4 @@ The [H6 synthetic experiment](ml/README.md) compares weekly sales, linear regres
 
 ## Availability and limits
 
-The demo is intended for a single local operator using cash transactions. Multi-user access, formal accounting, purchasing recommendations and model monitoring are later milestones.
+The demo supports two local roles and cash transactions. Individual staff accounts, formal accounting, purchasing recommendations and model monitoring are later milestones.

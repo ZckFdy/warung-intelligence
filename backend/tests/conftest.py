@@ -23,3 +23,11 @@ def empty_database(monkeypatch):
             yield url
         finally:
             admin.execute(sql.SQL("DROP DATABASE {}").format(database))
+
+
+@pytest.fixture
+def owner_api(monkeypatch):
+    """Isolate legacy business-rule tests from session setup."""
+    from app.auth import authorize
+    from app.main import app
+    monkeypatch.setitem(app.dependency_overrides, authorize, lambda: "owner")

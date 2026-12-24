@@ -16,6 +16,8 @@ try {
   const text = value => page.getByText(value, { exact: true })
   const fill = (label, value, exact = false) => page.getByLabel(label, { exact }).fill(value)
   await page.goto(server.resolvedUrls.local[0] + '#katalog')
+  await fill('Kata sandi', process.env.DEMO_PASSWORD)
+  await text('Masuk').click()
   if (phase === 'checkout') {
     await text('Tambah barang').click()
     await fill('Kode barang', 'MI01', true)
@@ -44,7 +46,7 @@ try {
     await text('Bayar').click()
     await expect(text('Rp4.500')).toBeVisible()
     const rejected = await page.request.post(new URL('/api/v1/sales', page.url()).href, {
-      headers: { 'Idempotency-Key': 'oversell' },
+      headers: { 'X-Lismatrix': '1', 'Idempotency-Key': 'oversell' },
       data: { paid: 30000, items: [{ product_id: 1, quantity: 8, expected_price: 3500 }] },
     })
     expect(rejected.status()).toBe(409)

@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 
+pytestmark = pytest.mark.usefixtures("owner_api")
 client = TestClient(app)
 api = "/api/v1"
 day = "2026-12-27"

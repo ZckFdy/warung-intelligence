@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './owner'
 
 test('register, search and correct duplicate input on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 })

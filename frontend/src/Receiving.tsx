@@ -1,3 +1,4 @@
+import { apiFetch } from './shop'
 import { date, money, options, read } from './shop'
 import { SaleProof, type SaleReceipt } from './SaleProof'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -111,7 +112,7 @@ export function Receiving() {
     try {
       sessionStorage.setItem(storageKey, JSON.stringify(attempt))
       setPending(attempt)
-      const res = await fetch('/api/v1/purchases', {
+      const res = await apiFetch('/api/v1/purchases', {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': attempt.key },
         body: JSON.stringify({ supplier_id: attempt.supplier_id, items: attempt.items }),
         signal: AbortSignal.timeout(12000),

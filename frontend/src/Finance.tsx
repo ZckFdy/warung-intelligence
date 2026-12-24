@@ -1,3 +1,4 @@
+import { apiFetch } from './shop'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ChevronRight, Plus, ReceiptText, RefreshCw, X } from 'lucide-react'
 import { date, money, read } from './shop'
@@ -41,7 +42,7 @@ function ExpenseForm({ close, saved }: { close: () => void; saved: (item: SavedE
     try {
       sessionStorage.setItem(storageKey, JSON.stringify(attempt))
       setPending(attempt)
-      const response = await fetch('/api/v1/expenses', {
+      const response = await apiFetch('/api/v1/expenses', {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': attempt.key },
         body: JSON.stringify(attempt.data), signal: AbortSignal.timeout(10000),
       })
