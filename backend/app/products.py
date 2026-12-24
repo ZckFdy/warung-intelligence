@@ -19,6 +19,16 @@ class ProductCreate(BaseModel):
     category: str | None = None
     unit: str = Field(min_length=1)
     sale_price: int = Field(gt=0, le=2**63 - 1)
+    pack_size: int = Field(default=0, ge=0, le=2**31 - 1)
+    case_size: int = Field(default=0, ge=0, le=2**31 - 1)
+
+    @field_validator("pack_size", "case_size")
+    @classmethod
+    def valid_size(cls, value):
+        if value == 1:
+            raise ValueError("Package must contain at least two base units")
+        return value
+
     minimum_stock: int = Field(default=0, ge=0, le=2**31 - 1)
 
     @field_validator("code")
@@ -56,8 +66,8 @@ def create_product(product: ProductCreate):
             with database(url).begin() as connection:
                 # The unique index also covers simultaneous registrations.
                 product_id = connection.scalar(text("""
-                    INSERT INTO products (code, name, category, unit, sale_price, minimum_stock)
-                    VALUES (:code, :name, :category, :unit, :sale_price, :minimum_stock)
+                    INSERT INTO products (code, name, category, unit, sale_price, minimum_stock, pack_size, case_size)
+                    VALUES (:code, :name, :category, :unit, :sale_price, :minimum_stock, :pack_size, :case_size)
                     ON CONFLICT (code) DO NOTHING RETURNING id
                 """), product.model_dump())
                 if product_id is None:

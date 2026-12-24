@@ -26,7 +26,7 @@ def history():
 @pytest.fixture
 def stock(empty_database, monkeypatch):
     config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
-    command.upgrade(config, "0002_purchases")
+    command.upgrade(config, "head")
     monkeypatch.setenv("DATABASE_URL", empty_database)
     assert client.post("/api/v1/suppliers", json={"name": "Toko Jaya"}).status_code == 201
     for code in ["MI01", "SU01"]:
@@ -37,7 +37,6 @@ def stock(empty_database, monkeypatch):
                                dict(product_id=1, quantity=10, unit_cost=2500),
                                dict(product_id=2, quantity=2, unit_cost=1000)]})
     assert response.status_code == 201
-    command.upgrade(config, "head")
     return empty_database
 
 

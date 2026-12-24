@@ -1,4 +1,5 @@
 """Record one cash purchase and all stock changes in one transaction."""
+from typing import Literal
 from decimal import Decimal, ROUND_HALF_UP, localcontext
 
 from fastapi import APIRouter, Header, Query, Response
@@ -13,11 +14,18 @@ from app.transactions import MAX_QUANTITY, MAX_RUPIAH, Rejected, claim_request
 router = APIRouter(tags=["Purchases"])
 
 
+class Package(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    unit: Literal["pak", "dus", "kg"]
+    factor: int = Field(ge=2, le=MAX_QUANTITY)
+
+
 class Line(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     product_id: int = Field(gt=0, le=2**63 - 1)
     quantity: int = Field(gt=0, le=MAX_QUANTITY)
     unit_cost: int = Field(ge=0, le=MAX_RUPIAH)
+    package: Package | None = None
 
 
 class Purchase(BaseModel):
@@ -48,7 +56,7 @@ def receipt(db, purchase_id):
             "code": "PURCHASE_NOT_FOUND", "message": "Bukti pembelian tidak ditemukan.",
         })
     rows = db.execute(text("""
-        SELECT product_id, code, name, unit, quantity, unit_cost, subtotal
+        SELECT product_id, code, name, unit, quantity, unit_cost, subtotal, factor, base_unit, stock_quantity
         FROM purchase_items WHERE purchase_id = :id ORDER BY id
     """), {"id": purchase_id})
     return {**header, "items": [dict(row) for row in rows.mappings()]}
@@ -67,9 +75,9 @@ def register(db, key, purchase):
 
     # Always acquire locks in product order, even for carts in reverse order.
     rows = db.execute(text("""
-        SELECT p.id, p.code, p.name, p.unit, b.quantity, b.average_cost
+        SELECT p.id, p.code, p.name, p.unit, p.pack_size, p.case_size, b.quantity, b.average_cost
         FROM products p JOIN stock_balances b ON p.id = b.product_id
-        WHERE p.id = ANY(:ids) ORDER BY p.id FOR UPDATE OF b
+        WHERE p.id = ANY(:ids) ORDER BY p.id FOR UPDATE OF b FOR SHARE OF p
     """), {"ids": [item.product_id for item in purchase.items]})
     balances = {row.id: row for row in rows}
     if len(balances) != len(purchase.items):
@@ -83,7 +91,17 @@ def register(db, key, purchase):
 
     for line in purchase.items:
         stock = balances[line.product_id]
-        quantity = stock.quantity + line.quantity
+        unit, factor = stock.unit, 1
+        if line.package:
+            unit = line.package.unit
+            base = stock.unit.strip().lower()
+            factors = {"pak": stock.pack_size, "dus": stock.case_size,
+                       "kg": 1000 if base in ("g", "gram") else 0}
+            factor = factors[unit]
+            if unit == base or factor != line.package.factor:
+                raise Rejected(409, "UNIT_CHANGED", "Periksa isi kemasan dan muat ulang data barang.")
+        delta = line.quantity * factor
+        quantity = stock.quantity + delta
         if quantity > MAX_QUANTITY:
             raise Rejected(422, "STOCK_LIMIT", "Jumlah stok melebihi kapasitas.")
         with localcontext() as ctx:
@@ -92,11 +110,11 @@ def register(db, key, purchase):
             average = (value / quantity).quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)
         item_id = db.scalar(text("""
             INSERT INTO purchase_items
-                (purchase_id, product_id, code, name, unit, quantity, unit_cost)
-            VALUES (:purchase, :product_id, :code, :name, :unit, :quantity, :unit_cost)
+                (purchase_id, product_id, code, name, unit, quantity, unit_cost, factor, base_unit)
+            VALUES (:purchase, :product_id, :code, :name, :unit, :quantity, :unit_cost, :factor, :base_unit)
             RETURNING id
         """), dict(purchase=purchase_id, code=stock.code, name=stock.name,
-                   unit=stock.unit, **line.model_dump()))
+                   unit=unit, factor=factor, base_unit=stock.unit, **line.model_dump(exclude={"package"})))
         db.execute(text("""
             UPDATE stock_balances SET quantity = :quantity, average_cost = :average
             WHERE product_id = :product
@@ -104,7 +122,7 @@ def register(db, key, purchase):
         db.execute(text("""
             INSERT INTO stock_movements (product_id, purchase_item_id, delta, occurred_at)
             VALUES (:product, :item, :delta, :time)
-        """), dict(product=stock.id, item=item_id, delta=line.quantity, time=occurred_at))
+        """), dict(product=stock.id, item=item_id, delta=delta, time=occurred_at))
     return purchase_id, True
 
 
@@ -149,7 +167,7 @@ def movements(product_id: int, page: int = Query(1, ge=1), limit: int = Query(20
                 SELECT m.id, m.delta, m.occurred_at,
                        CASE WHEN m.delta > 0 THEN 'purchase' ELSE 'sale' END AS type,
                        coalesce(p.id, s.id) AS source_id, coalesce(p.number, s.number) AS number,
-                       p.supplier_name, i.unit_cost, si.unit_price
+                       p.supplier_name, i.unit_cost, i.unit, i.quantity, i.factor, si.unit_price
                 FROM stock_movements m
                 LEFT JOIN purchase_items i ON m.purchase_item_id = i.id
                 LEFT JOIN purchases p ON i.purchase_id = p.id

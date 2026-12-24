@@ -151,7 +151,7 @@ body {
 .receipt-line { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 0; border-top: 1px solid #edeaf0; overflow-wrap: anywhere; }
 @media (max-width: 840px) {
   .purchase-row { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
-  .purchase-row label:first-child { grid-column: span 2; }
+  .purchase-row > :first-child { grid-column: span 2; }
   .purchase-row button { justify-self: end; }
   .paper { padding: 16px; }
 }

@@ -41,8 +41,13 @@ class ProductUpdate(BaseModel):
     sale_price: int | None = Field(default=None, gt=0, le=MAX_RUPIAH)
     minimum_stock: int | None = Field(default=None, ge=0, le=2**31 - 1)
 
+    pack_size: int | None = Field(default=None, ge=0, le=2**31 - 1)
+    case_size: int | None = Field(default=None, ge=0, le=2**31 - 1)
+
     @model_validator(mode="after")
     def require_values(self):
+        if 1 in (self.pack_size, self.case_size):
+            raise ValueError("Invalid package size")
         if not self.model_fields_set or None in self.model_dump(exclude_unset=True).values():
             raise ValueError("Provide a price or stock threshold")
         return self
@@ -54,8 +59,10 @@ def update_product(product_id: int, change: ProductUpdate):
         with catalog_connection() as db:
             row = db.execute(text("""
                 UPDATE products SET sale_price = coalesce(:sale_price, sale_price),
-                                    minimum_stock = coalesce(:minimum_stock, minimum_stock)
-                WHERE id = :id RETURNING id, name, sale_price, minimum_stock
+                                    minimum_stock = coalesce(:minimum_stock, minimum_stock),
+                                    pack_size = coalesce(:pack_size, pack_size),
+                                    case_size = coalesce(:case_size, case_size)
+                WHERE id = :id RETURNING id, name, sale_price, minimum_stock, pack_size, case_size
             """), {"id": product_id, **change.model_dump()}).mappings().first()
             if row is None:
                 return JSONResponse(status_code=404, content={
@@ -102,7 +109,7 @@ def products(q: str = Query("", pattern=r"^[^\x00]*$"),
     query = """
         SELECT * FROM (
             SELECT p.id, p.code, p.name, p.category, p.unit, p.sale_price,
-                   p.minimum_stock, b.quantity,
+                   p.minimum_stock, p.pack_size, p.case_size, b.quantity,
                    CASE WHEN b.quantity = 0 THEN 'habis'
                         WHEN b.quantity <= p.minimum_stock THEN 'menipis'
                         ELSE 'aman' END AS status

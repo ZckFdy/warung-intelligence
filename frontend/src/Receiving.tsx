@@ -1,3 +1,4 @@
+import { packages, type Package, type Units } from './units'
 import { byId, ProductSearch, useProductSearch } from './ProductSearch'
 import { apiFetch } from './shop'
 import { date, money, options, read } from './shop'
@@ -5,14 +6,14 @@ import { SaleProof, type SaleReceipt } from './SaleProof'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { CheckCircle2, Plus, Trash2, X } from 'lucide-react'
 
-type Product = { id: number; name: string; code: string; unit: string; quantity: number }
+type Product = Units & { id: number; name: string; code: string; unit: string; quantity: number }
 type Supplier = { id: number; name: string }
-type Line = { product_id: number; unit_cost: number; quantity: number }
+type Line = { package?: Package; product_id: number; unit_cost: number; quantity: number }
 type Receipt = {
   number: string; supplier_name: string; occurred_at: string; total: number
-  items: (Line & { name: string; unit: string })[]
+  items: (Line & { name: string; unit: string; factor?: number; base_unit?: string; stock_quantity?: number })[]
 }
-type Movement = { type: "purchase" | "sale"; unit_price: number; id: number; source_id: number; number: string; occurred_at: string; delta: number; supplier_name: string; unit_cost: number }
+type Movement = { factor?: number; unit?: string; quantity?: number; type: "purchase" | "sale"; unit_price: number; id: number; source_id: number; number: string; occurred_at: string; delta: number; supplier_name: string; unit_cost: number }
 type History = { items: Movement[]; total: number; quantity: number; average_cost: number }
 type Pending = { key: string; supplier_id: number; items: Line[] }
 const storageKey = 'warung.pendingPurchase'
@@ -21,7 +22,8 @@ function Proof({ receipt }: { receipt: Receipt }) {
     <h2 className="text-xl font-extrabold">Bukti pembelian · {receipt.number}</h2>
     <p className="my-3 text-sm">{receipt.supplier_name} · {date(receipt.occurred_at)}</p>
     {receipt.items.map(item => <div className="receipt-line" key={item.product_id}>
-      <div><strong>{item.name}</strong><p>{item.quantity} {item.unit} × {money(item.unit_cost)}</p></div>
+      <div><strong>{item.name}</strong><p>{item.quantity} {item.unit} × {money(item.unit_cost)}</p>
+        {item.factor && item.factor > 1 && <p className="text-sm">Masuk {item.stock_quantity} {item.base_unit}</p>}</div>
       <strong>{money(item.quantity * item.unit_cost)}</strong>
     </div>)}
     <div className="receipt-line font-bold">Total tunai<span>{money(receipt.total)}</span></div>
@@ -63,7 +65,9 @@ export function Movements({ product, close }: { product: Product; close: () => v
         {history.items.map(item => <button className="receipt-line w-full text-left" key={item.id} onClick={() => setSelected((item.type === 'sale' ? 'sales/' : 'purchases/') + item.source_id)}>
           <div><span className="text-brand underline">{item.number}</span> · {item.type === 'sale' ? 'Penjualan' : item.supplier_name}
             <p className="text-xs font-normal">{date(item.occurred_at)}</p></div>
-          <span>{item.delta > 0 ? '+' : ''}{item.delta} × {money(item.type === 'sale' ? item.unit_price : item.unit_cost)}</span>
+          <span>{item.delta > 0 ? '+' : ''}{item.delta} {product.unit}<br/>
+            {item.factor && item.factor > 1 ? item.quantity + ' ' + item.unit + ' × ' : 'Per ' + product.unit + ' '}
+            {money(item.type === 'sale' ? item.unit_price : item.unit_cost)}</span>
         </button>)}
         {history.total > 10 && <div className="flex justify-between">
           <button disabled={page === 1} onClick={() => setPage(page - 1)}>Sebelumnya</button>
@@ -73,13 +77,13 @@ export function Movements({ product, close }: { product: Product; close: () => v
   </dialog>
 }
 
-const blank = () => ({ product_id: 0, unit_cost: '', quantity: '1' })
+const blank = () => ({ package: undefined as Package | undefined, product_id: 0, unit_cost: '', quantity: '1' })
 
 export function Receiving() {
   const [pending, setPending] = useState<Pending | null>(() => JSON.parse(sessionStorage.getItem(storageKey) || 'null'))
   const [supplier, setSupplier] = useState(pending?.supplier_id || 0)
   const [lines, setLines] = useState(() => pending?.items.map(i => ({
-    product_id: i.product_id, quantity: String(i.quantity), unit_cost: String(i.unit_cost),
+    package: i.package, product_id: i.product_id, quantity: String(i.quantity), unit_cost: String(i.unit_cost),
   })) || [blank()])
   const [catalog, setCatalog] = useState<{ products: Product[]; suppliers: Supplier[] }>()
   const [failed, setFailed] = useState(false)
@@ -173,11 +177,13 @@ export function Receiving() {
           </div>
           {lines.map((line, i) => {
             const product = choices.find(p => p.id === line.product_id)
+            const units = product ? packages(product) : []
             return <div className="purchase-row" key={i}>
+              <div className="grid gap-2 min-w-0">
               <label>Barang {i + 1}
                 <select required value={line.product_id || ''} onChange={e => {
                   const id = Number(e.target.value)
-                  change(i, {product_id: id})
+                  change(i, {product_id: id, package: undefined, unit_cost: ''})
                   setSelected(choices.filter(p => p.id === id || lines.some((r, j) => j !== i && r.product_id === p.id)))
                 }}>
                   <option value="">Pilih barang</option>
@@ -185,15 +191,25 @@ export function Receiving() {
                     disabled={lines.some((row, j) => j !== i && row.product_id === p.id)}>{p.code} · {p.name}</option>)}
                 </select>
               </label>
-              <label>Jumlah {product && '(' + product.unit + ')'}
+              {product && (units.length > 0 || line.package) && <label>Kemasan {i + 1}
+                <select value={line.package?.unit || ''} onChange={e => change(i, {
+                  package: units.find(u => u.unit === e.target.value), unit_cost: '',
+                })}>
+                  <option value="">{product.unit}</option>
+                  {units.map(u => <option key={u.unit} value={u.unit}>{u.unit} ({u.factor} {product.unit})</option>)}
+                </select>
+              </label>}
+              </div>
+              <label>Jumlah {product && '(' + (line.package?.unit || product.unit) + ')'}
                 <input type="number" min="1" max="2147483647" required value={line.quantity}
                   onChange={e => change(i, {quantity: e.target.value})}/>
               </label>
-              <label>Harga beli per unit (Rp)
+              <label>Harga beli per {line.package?.unit || product?.unit || 'unit'} (Rp)
                 <input type="number" min="0" required placeholder="2500" value={line.unit_cost}
                   onChange={e => change(i, {unit_cost: e.target.value})}/>
               </label>
-              <div><p className="mb-2 text-xs text-slate-600">Subtotal</p><strong>{money(items[i].quantity * items[i].unit_cost)}</strong></div>
+              <div><p className="mb-2 text-xs text-slate-600">Subtotal</p><strong>{money(items[i].quantity * items[i].unit_cost)}</strong>
+                {line.package && <p className="text-sm">+{Number(line.quantity) * line.package.factor} {product?.unit}</p>}</div>
               <button type="button" disabled={lines.length === 1} aria-label={'Hapus baris ' + (i + 1)}
                 onClick={() => setLines(lines.filter((_, j) => j !== i))}><Trash2 size={18}/></button>
             </div>
