@@ -3,6 +3,7 @@ from datetime import date, datetime
 import json
 
 from fastapi.responses import JSONResponse
+from app.transactions import owner_event
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
@@ -97,6 +98,7 @@ def apply_opening(rows, save):
                 line.update(product_id=p.id, name=p.name, unit=p.unit, sale_price=p.sale_price)
             lines = list(rows.values())
             if save:
+                owner_event(db, "opening", len(lines))
                 db.execute(INSERT, {"rows": json.dumps(lines, default=str)})
             return dict(count=len(lines), sample=lines, saved=save,
                         amount=sum(r["amount"] for r in lines),

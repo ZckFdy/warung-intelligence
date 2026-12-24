@@ -40,7 +40,7 @@ def drawer_state(db, day, report, movements):
     manual = [e for e in events if e["kind"] in ("in", "out", "withdraw")]
     movements += len(manual)
     incoming = report["cash_sales"] + report["cash_collections"]
-    outgoing = report["purchase_cash"] + report["supplier_cash"] + report["operating_expenses"]
+    outgoing = report.get("cash_refunds", 0) + report["purchase_cash"] + report["supplier_cash"] + report["operating_expenses"]
     incoming += sum(e["amount"] for e in manual if e["kind"] == "in")
     outgoing += sum(e["amount"] for e in manual if e["kind"] != "in")
     expected = None if opening is None else opening + incoming - outgoing

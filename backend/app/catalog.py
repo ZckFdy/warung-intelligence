@@ -5,6 +5,7 @@ from typing import Literal
 from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from app.transactions import owner_event
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
@@ -74,6 +75,7 @@ def update_product(product_id: int, change: ProductUpdate):
                 return JSONResponse(status_code=404, content={
                     "code": "PRODUCT_NOT_FOUND", "message": "Barang tidak ditemukan.",
                 })
+            owner_event(db, "edit", row["name"])
             return dict(row)
     except IntegrityError as exc:
         if getattr(exc.orig.diag, "constraint_name", None) == "wholesale_valid":
@@ -87,6 +89,7 @@ def update_product(product_id: int, change: ProductUpdate):
 def create_supplier(supplier: SupplierCreate):
     try:
         with catalog_connection() as db:
+            owner_event(db, "supplier", supplier.name)
             return dict(db.execute(text("""
                 INSERT INTO suppliers (name, note) VALUES (:name, :note)
                 RETURNING id, name, note

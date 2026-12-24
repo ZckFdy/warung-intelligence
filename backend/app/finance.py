@@ -94,6 +94,23 @@ def build_report(db, day):
         WHERE s.occurred_at >= :start_at AND s.occurred_at < :end_at
         GROUP BY s.id ORDER BY s.occurred_at DESC, s.id DESC
     """), dict(bounds)).mappings()]
+    refunds = [dict(row) for row in db.execute(text("""
+        SELECT s.id, s.number, r.kind, r.reason, r.occurred_at, s.total, s.transfer, s.credit,
+               s.total-s.transfer-s.credit AS cash, sum(i.cogs) AS cogs
+        FROM reversals r JOIN sales s ON s.id=r.sale_id JOIN sale_items i ON i.sale_id=s.id
+        WHERE r.occurred_at >= :start_at AND r.occurred_at < :end_at
+        GROUP BY r.request_id, s.id ORDER BY r.occurred_at DESC
+    """), dict(bounds)).mappings()]
+    activity = [dict(row) for row in db.execute(text("""
+        SELECT staff_role, action, reference, occurred_at FROM staff_activity
+        WHERE occurred_at >= :start_at AND occurred_at < :end_at
+        UNION ALL
+        SELECT q.staff_role, q.operation, coalesce(s.number,p.number,original.number, '#' || q.id), q.created_at
+        FROM requests q LEFT JOIN sales s ON s.request_id=q.id LEFT JOIN purchases p ON p.request_id=q.id
+        LEFT JOIN reversals r ON r.request_id=q.id LEFT JOIN sales original ON original.id=r.sale_id
+        WHERE q.staff_role IS NOT NULL AND q.created_at >= :start_at AND q.created_at < :end_at
+        ORDER BY occurred_at DESC
+    """), dict(bounds)).mappings()]
     collections = db.execute(text("""
         SELECT count(*) FILTER (WHERE method = 'cash') AS movements,
                coalesce(sum(amount) FILTER (WHERE method = 'cash'), 0) AS cash,
@@ -135,10 +152,11 @@ def build_report(db, day):
         WHERE occurred_at >= :start_at AND occurred_at < :end_at
         ORDER BY occurred_at DESC, id DESC
     """), dict(bounds)).mappings()]
-    revenue = sum(s["total"] for s in sales)
-    cogs = sum(int(s["cogs"]) for s in sales)
+    revenue = sum(s["total"] for s in sales) - sum(r["total"] for r in refunds)
+    cogs = sum(int(s["cogs"]) for s in sales) - sum(int(r["cogs"]) for r in refunds)
     costs = sum(e["amount"] for e in expenses)
     result = {
+        "refunds": refunds, "activity": activity, "cash_refunds": sum(r["cash"] for r in refunds),
         "date": day, "timezone": "Asia/Jakarta", "sales": sales, "expenses": expenses,
         "current_supplier_reminders": dict(reminders),
         "purchase_cash": int(purchases.upfront), "new_payables": int(purchases.debt),
@@ -153,6 +171,6 @@ def build_report(db, day):
         "operating_result": revenue - cogs - costs - int(adjustments.loss),
     }
     movements = (sum(s["total"] > s["transfer"] + s["credit"] for s in sales)
-                 + len(expenses) + purchases.movements + supplier_paid.movements + collections.movements)
+                 + sum(r["cash"] > 0 for r in refunds) + len(expenses) + purchases.movements + supplier_paid.movements + collections.movements)
     result["drawer"] = drawer_state(db, day, result, movements)
     return result

@@ -30,7 +30,7 @@ def receivables():
                        coalesce(json_agg(r ORDER BY r.occurred_at, r.request_id)
                                 FILTER (WHERE r.request_id IS NOT NULL), '[]') AS payments
                 FROM sales s LEFT JOIN repayments r ON r.sale_id = s.id
-                WHERE s.credit > 0 GROUP BY s.id ORDER BY s.occurred_at DESC, s.id DESC
+                WHERE s.credit > 0 AND NOT EXISTS (SELECT FROM reversals WHERE sale_id=s.id) GROUP BY s.id ORDER BY s.occurred_at DESC, s.id DESC
             """)).mappings()
             return {"items": [dict(row) for row in rows]}
     except SQLAlchemyError:
@@ -106,7 +106,7 @@ def repay(payment: Repayment, response: Response,
                 db.execute(text("SELECT pg_advisory_xact_lock(CAST(:id AS bigint))"), {"id": payment.sale_id})
                 remaining = db.scalar(text("""
                     SELECT credit - coalesce((SELECT sum(amount) FROM repayments WHERE sale_id = :id), 0)
-                    FROM sales WHERE id = :id AND credit > 0
+                    FROM sales WHERE id = :id AND credit > 0 AND NOT EXISTS (SELECT FROM reversals WHERE sale_id=:id)
                 """), {"id": payment.sale_id})
                 if remaining is None:
                     raise Rejected(404, "NO_CREDIT", "Bon tidak ditemukan.")
