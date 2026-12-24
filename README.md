@@ -2,6 +2,17 @@
 
 Sign in as Pemilik after [account setup](#local-accounts). The [local dashboard](http://127.0.0.1:5173/) reads the training database. The [practice dashboard](http://127.0.0.1:5173/#simulasi) uses separate synthetic scenarios and a December 31 stock snapshot.
 
+## H19 shopping plan
+
+As owner open **Dashboard / Rencana belanja** or [the local plan](http://127.0.0.1:5173/#restock). Enter 1 to 90 days of target supply (default 7) and an optional whole-rupiah budget. Blank allows the full plan. Zero funds no purchases. Expand a product for the calculation. **Daftar belanja** filters to affordable suggestions. No order, inventory movement or cash event is created.
+
+* Average daily sales use base units and up to 30 Jakarta calendar days including today, starting at the first receipt if newer. A product selling on at least seven distinct days is fast, one to six is slow. No sales plus usable stock and a full window since first receipt indicates dead stock. Other products without sales have insufficient data. Neither group gets an automatic order.
+* The estimate includes shelf and warehouse stock, excludes expired units and limits each dated batch to the remaining demand through the day before expiry, earliest expiry first. It assumes timely shelf refills. Target quantity is the greater of minimum stock and rounded-up demand over the selected horizon.
+* Round the shortage up to whole packages using the latest receipt's conversion and purchase cost. Missing or zero costs and quantities outside system limits require review. Allocate the budget first to the shortest projected cover, then more active sales days, then product code. Allocate as many whole packs as fit before considering the next item. The search and category filters apply after allocation.
+* This is a sales-rate estimate. It includes out-of-stock days and ignores incoming orders, lead times, seasonality and promotions. Verify prices, package sizes and supplier availability before buying. Short sales histories can be misleading.
+
+Owner-only `GET /api/v1/restock` accepts `horizon`, `budget`, `page`, `q` and `group` (all, needed, buy, fast, slow, dead, unknown). Each page contains up to 20 items. Totals cover the entire plan. H19 needs no database migration.
+
 ## H18 owner dashboard
 
 Choose a date and daily, weekly or monthly grouping. The selected calendar period is compared with the previous period in Jakarta time. Weeks start on Monday. The current period runs through today and the preceding period is complete. Tap any of the seven chart groups for exact amounts. Reload after entering transactions. The owner endpoint is `GET /api/v1/dashboard?period=day&anchor=2026-12-01` with optional anchor and period (day, week, month). No migration beyond H17 is needed.
@@ -29,7 +40,7 @@ Assumptions include six packs for wholesale pricing, 80% cash probability, trans
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**Local demo · H18** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
+**Local demo · H19** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
 
 [Three-minute walkthrough and verification results](docs/demo.md) · [Synthetic forecasting experiment](ml/README.md)
 
@@ -308,4 +319,4 @@ The [H6 synthetic experiment](ml/README.md) compares weekly sales, linear regres
 
 ## Availability and limits
 
-The demo supports two local roles, split payments and customer credit. Individual staff accounts, formal accounting, purchasing recommendations and model monitoring are later milestones.
+The demo supports two local roles, split payments and customer credit. Individual staff accounts, formal accounting, supplier ordering and model monitoring are later milestones.
