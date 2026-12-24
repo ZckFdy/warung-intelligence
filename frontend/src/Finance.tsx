@@ -1,3 +1,4 @@
+import { Credit, pendingCollection } from './Credit'
 import { apiFetch } from './shop'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ChevronRight, Plus, ReceiptText, RefreshCw, X } from 'lucide-react'
@@ -8,6 +9,8 @@ type Expense = { category: string; amount: number; note: string | null }
 type SavedExpense = Expense & { id: number; occurred_at: string }
 type Attempt = { key: string; data: Expense }
 type Report = {
+  cash_sales: number; transfer_sales: number; credit_sales: number
+  cash_collections: number; transfer_collections: number
   date: string; revenue: number; cogs: number; gross_profit: number
   operating_expenses: number; operating_result: number
   sales: Pick<SaleReceipt, 'id' | 'number' | 'occurred_at' | 'total'>[]
@@ -122,6 +125,7 @@ export function Finance() {
   const [day, setDay] = useState(() => jakartaDay())
   const [report, setReport] = useState<Report>()
   const [failed, setFailed] = useState(false)
+  const [credit, setCredit] = useState(() => !!sessionStorage.getItem(pendingCollection))
   const [revision, setRevision] = useState(0)
   const [selected, setSelected] = useState<number>()
   const [adding, setAdding] = useState(() => !!sessionStorage.getItem(storageKey))
@@ -143,6 +147,9 @@ export function Finance() {
         <Plus size={17}/>{sessionStorage.getItem(storageKey) ? 'Lanjutkan pengeluaran' : 'Catat pengeluaran'}
       </button>
     </div>
+    <button className="mb-4 rounded-xl border px-4 py-3 font-bold text-brand" aria-expanded={credit}
+      onClick={() => setCredit(!credit)}>{credit ? 'Tutup bon pelanggan' : 'Bon pelanggan'}</button>
+    {credit && <Credit saved={() => setRevision(r => r + 1)}/>}
     <div className="mb-5 flex flex-wrap items-center gap-3">
       <label className="!flex flex-wrap items-center">Tanggal laporan (WIB)
         <input type="date" className="!w-auto" value={day} max={jakartaDay()}
@@ -154,6 +161,18 @@ export function Finance() {
     {!day ? <p>Pilih tanggal laporan.</p> : failed ? <p role="alert" className="paper">Laporan gagal dimuat. <button className="underline" onClick={() => setRevision(r => r + 1)}>Coba lagi</button></p>
       : !report ? <p>Memuat laporan…</p> : <>
         <Summary report={report}/>
+        {report.cash_sales != null && <section className="paper mt-5 grid gap-4 text-sm sm:grid-cols-2">
+          <div><h2 className="mb-2 font-bold">Pembayaran saat penjualan</h2>
+            <p>Tunai setelah kembalian {money(report.cash_sales)}</p>
+            <p>Transfer {money(report.transfer_sales)}</p>
+            <p>Bon baru {money(report.credit_sales)}</p>
+          </div>
+          <div><h2 className="mb-2 font-bold">Pembayaran bon</h2>
+            <p>Tunai {money(report.cash_collections)}</p>
+            <p>Transfer {money(report.transfer_collections)}</p>
+            <p className="text-slate-600">Cicilan dan pelunasan tidak menambah omzet.</p>
+          </div>
+        </section>}
         <div className="mt-5 grid items-start gap-4 md:grid-cols-2">
           <section className="paper"><h2 className="mb-4 text-lg font-bold">Penjualan ({report.sales.length})</h2>
             {!report.sales.length && <p className="text-sm text-slate-600">Belum ada penjualan pada tanggal ini.</p>}
