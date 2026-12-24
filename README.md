@@ -1,6 +1,18 @@
 # Lismatrix
 
+An Indonesian retail app for a family shop. Track shelf and warehouse stock, sell by unit or pack, reconcile cash and compare sales forecasts before planning a supplier order. Built with React, FastAPI, PostgreSQL and scikit-learn. The app runs locally with practice data.
+
 Sign in as Pemilik after [account setup](#local-accounts). The [local dashboard](http://127.0.0.1:5173/) reads the training database. The [practice dashboard](http://127.0.0.1:5173/#simulasi) uses separate synthetic scenarios and a December 31 stock snapshot.
+
+## H20 sales forecasting
+
+![Comparison of 30-day forecasts on synthetic sales from the high-volume scenario](docs/forecast-demo.png)
+
+Open **Dashboard / Buka simulasi** to compare 7-day and 30-day errors with synthetic records. The example above uses the 100,000-receipt scenario. [Reproduce the experiment and review the full results](docs/forecasting.md).
+
+To use recorded sales, sign in as owner and open [Rencana belanja](http://127.0.0.1:5173/#restock). Choose 7 or 30 days and a method, calculate the plan, then expand a product. The table shows projected units, validation MAE and WAPE. The initial method is still the H19 sales rate. The optional automatic selector did worse than the 28-day moving average on all four synthetic holdouts.
+
+Refresh the backend dependencies using the setup below. H20 needs no new database migration. The API accepts an optional `method` of `rate`, `moving`, `linear`, `forest` or `auto`. Other horizons, insufficient history and zero estimates use the original planning rule. No purchase is created.
 
 ## H19 shopping plan
 
@@ -40,7 +52,7 @@ Assumptions include six packs for wholesale pricing, 80% cash probability, trans
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**Local demo · H19** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
+**Local demo · H20** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
 
 [Three-minute walkthrough and verification results](docs/demo.md) · [Synthetic forecasting experiment](ml/README.md)
 
