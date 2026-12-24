@@ -1,3 +1,4 @@
+import { byId, ProductSearch, useProductSearch } from './ProductSearch'
 import { apiFetch } from './shop'
 import { date, money, options, read } from './shop'
 import { SaleProof, type SaleReceipt } from './SaleProof'
@@ -83,18 +84,28 @@ export function Receiving() {
   const [catalog, setCatalog] = useState<{ products: Product[]; suppliers: Supplier[] }>()
   const [failed, setFailed] = useState(false)
   const [reload, setReload] = useState(0)
+  const search = useProductSearch(reload)
+  const [selected, setSelected] = useState<Product[]>([])
   const [receipt, setReceipt] = useState<Receipt>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => {
     let active = true
     setFailed(false)
-    Promise.all([options<Product>('products'), options<Supplier>('suppliers')])
+    const controller = new AbortController()
+    const ids = pending?.items.map(item => item.product_id) ?? []
+    Promise.all([byId(ids, controller.signal), options<Supplier>('suppliers')])
       .then(([products, suppliers]) => { if (active) setCatalog({ products, suppliers }) })
       .catch(() => { if (active) setFailed(true) })
-    return () => { active = false }
+    return () => { active = false; controller.abort() }
   }, [reload])
 
+  const choices: Product[] = [...(search.result?.items ?? [])]
+  for (const product of [...selected, ...(catalog?.products ?? [])]) {
+    if (lines.some(line => line.product_id === product.id) && !choices.some(p => p.id === product.id)) {
+      choices.push(product)
+    }
+  }
   const items = lines.map(line => ({ ...line, quantity: Number(line.quantity), unit_cost: Number(line.unit_cost) }))
   const total = items.reduce((sum, item) => sum + item.quantity * item.unit_cost, 0)
   function change(index: number, patch: Partial<ReturnType<typeof blank>>) {
@@ -140,12 +151,12 @@ export function Receiving() {
       <div className="mt-5 flex flex-wrap items-center gap-5">
         <a className="primary" href="#katalog">Lihat stok</a>
         <button onClick={() => {
-          setReceipt(undefined); setSupplier(0); setLines([blank()]); setCatalog(undefined); setReload(reload + 1)
+          setReceipt(undefined); setSupplier(0); setLines([blank()]); setCatalog(undefined); setSelected([]); search.setQuery(''); setReload(reload + 1)
         }}>Pembelian baru</button>
       </div>
     </> : failed ? <p role="alert">Gagal memuat katalog. <button className="underline" onClick={() => setReload(reload + 1)}>Coba lagi</button></p>
       : !catalog ? <p>Memuat katalog…</p>
-      : !catalog.products.length || !catalog.suppliers.length ? <p>Tambahkan barang dan pemasok di <a className="underline" href="#katalog">Katalog</a> terlebih dahulu.</p>
+      : !catalog.suppliers.length || (!pending && !search.query && search.result?.total === 0) ? <p>Tambahkan barang dan pemasok di <a className="underline" href="#katalog">Katalog</a> terlebih dahulu.</p>
       : <form onSubmit={submit}>
         <fieldset className="paper" disabled={busy || !!pending}>
           <label className="max-w-sm">Pemasok
@@ -154,13 +165,23 @@ export function Receiving() {
               {catalog.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </label>
+          <div className="mt-5 max-w-lg">
+            <ProductSearch search={search}/>
+            {search.failed ? <p role="alert">Pencarian gagal. <button type="button" onClick={() => setReload(r => r + 1)}>Coba lagi</button></p>
+              : !search.result ? <p>Memuat barang…</p>
+              : !search.result.total ? <p>Tidak ada barang yang cocok.</p> : null}
+          </div>
           {lines.map((line, i) => {
-            const product = catalog.products.find(p => p.id === line.product_id)
+            const product = choices.find(p => p.id === line.product_id)
             return <div className="purchase-row" key={i}>
               <label>Barang {i + 1}
-                <select required value={line.product_id || ''} onChange={e => change(i, {product_id: Number(e.target.value)})}>
+                <select required value={line.product_id || ''} onChange={e => {
+                  const id = Number(e.target.value)
+                  change(i, {product_id: id})
+                  setSelected(choices.filter(p => p.id === id || lines.some((r, j) => j !== i && r.product_id === p.id)))
+                }}>
                   <option value="">Pilih barang</option>
-                  {catalog.products.map(p => <option key={p.id} value={p.id}
+                  {choices.map(p => <option key={p.id} value={p.id}
                     disabled={lines.some((row, j) => j !== i && row.product_id === p.id)}>{p.code} · {p.name}</option>)}
                 </select>
               </label>
@@ -178,7 +199,7 @@ export function Receiving() {
             </div>
           })}
           <button type="button" className="flex items-center gap-2 text-brand"
-            disabled={lines.length >= catalog.products.length} onClick={() => setLines([...lines, blank()])}>
+            disabled={lines.some(line => !line.product_id)} onClick={() => setLines([...lines, blank()])}>
             <Plus size={18}/>Tambah baris
           </button>
         </fieldset>
