@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { ChevronDown, ShoppingBasket } from 'lucide-react'
 import { money, read } from './shop'
+import { Prices, SupplierLists, type Offer, type Supplier } from './SupplierLists'
 import './restock.css'
 
 const methods = { rate: 'Rata-rata penjualan', moving: 'Moving Average', linear: 'Linear Regression',
@@ -13,6 +14,7 @@ const groups = {
 }
 type Group = keyof typeof groups
 type Item = {
+  offers?: Offer[]; supplier_id?: number; supplier_name?: string; saving?: number
   forecast?: { model: string; units: number; scores: Score[] } | null; applied?: string | null
   id: number; code: string; name: string; unit: string; speed: Group
   active: number; sold: number; days: number; usable: number; shelf: number
@@ -21,6 +23,7 @@ type Item = {
   price: number | null; issue: string | null; cost: number | null; buy: number; spend: number
 }
 type Plan = {
+  suppliers?: Supplier[]; saving: number
   today: string; horizon: number; method: Method; budget: number | null; counts: Record<Group | 'forecast' | 'applied', number>
   estimated: number; spent: number; unresolved: number; remaining: number | null
   total: number; page: number; limit: number; items: Item[]
@@ -60,9 +63,10 @@ function Line({ item: p, today, horizon }: { item: Item; today: string; horizon:
         {p.sold ? <p>Target {p.target} {p.unit}, termasuk batas minimum {p.minimum}. Kekurangan {p.need} {p.unit}.</p>
           : <p>Belum ada penjualan dalam periode ini. Periksa stok sebelum memutuskan pembelian.</p>}
         {p.issue ? <p>{p.issue === 'missing_cost' ? 'Harga beli belum tersedia atau nol.' : 'Kebutuhan melebihi batas sistem.'}</p>
-          : !!p.price && <p>Harga terakhir {money(p.price)} per {p.pack_unit} ({p.factor} {p.unit}).</p>}
+          : !!p.price && <p>Harga acuan {money(p.price)} per {p.pack_unit} ({p.factor} {p.unit}).</p>}
         {p.packs > p.buy && p.cost != null && <p>Biaya penuh {money(p.cost)}. Anggaran belum cukup.</p>}
       </div>
+      {!!p.offers?.length && <Prices offers={p.offers} selected={p.supplier_id} unit={p.unit} saving={p.saving}/>}
       {p.forecast && <div className="forecast-results">
         <strong>Perbandingan prediksi {horizon} hari</strong>
         <p>Prediksi dan MAE dalam {p.unit}.</p>
@@ -128,6 +132,7 @@ export function Restock() {
           <div>Sisa anggaran<strong>{plan.remaining == null ? 'Tanpa batas' : money(plan.remaining)}</strong>
             <span>{plan.budget == null ? 'Anggaran belum diisi' : 'Dari ' + money(plan.budget)}</span></div>
         </div>
+        {plan.suppliers && <SupplierLists key={JSON.stringify(params)} groups={plan.suppliers} saving={plan.saving}/>}
         <div className="forecast-note">
           <strong>{methods[plan.method || 'rate']}</strong>
           {[7, 30].includes(plan.horizon) ? <>
@@ -162,7 +167,7 @@ export function Restock() {
           <summary>Cara membaca rekomendasi</summary>
           <p>Cepat laku berarti terjual pada minimal 7 hari berbeda, lambat laku pada 1–6 hari. Stok mati berarti pembelian pertama tercatat setidaknya 30 hari kalender lalu, stok layak jual masih ada, dan tidak ada penjualan selama 30 hari terakhir. Selebihnya tanpa penjualan masuk data terbatas.</p>
           <p>Rata-rata memakai hari kalender sejak pembelian pertama, maksimal 30 hari termasuk hari ini. Hari dengan stok kosong tetap dihitung. Perkiraan bisa meleset bila catatan baru sedikit.</p>
-          <p>Target mengikuti nilai tertinggi antara perkiraan penjualan dan batas minimum. Sistem mengutamakan batch yang lebih cepat kedaluwarsa dan membulatkan jumlah beli ke kemasan terakhir. Periksa harga, isi kemasan dan waktu kirim pemasok sebelum membeli.</p>
+          <p>Target mengikuti nilai tertinggi antara perkiraan penjualan dan batas minimum. Sistem mengutamakan batch yang lebih cepat kedaluwarsa dan membulatkan jumlah beli ke kemasan utuh. Dari harga terakhir tiap pemasok, sistem memilih biaya total terendah untuk memenuhi kebutuhan. Anggaran membatasi jumlah kemasan dari pemasok terpilih tanpa mengganti pemasok. Periksa harga, isi kemasan dan waktu kirim pemasok sebelum membeli.</p>
         </details>
       </>}
   </main>
