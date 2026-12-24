@@ -132,6 +132,17 @@ Select **Kemasan** before entering the purchase price. Enter the price per selec
 
 Cashier shortcuts set the base quantity to one package or add another package. Sales receipts use base units. Prices are proportional, with no wholesale discount. Selling prices must be whole rupiah per base unit. A price such as 14500 per kg cannot be represented exactly per gram yet. Do not round it silently. For fractional kg purchases, enter the equivalent grams only when the purchase cost per gram is also exact.
 
+## Shelf, warehouse and expiration
+
+Upgrade to `0007_locations` and apply [grant_locations.sql](backend/grant_locations.sql) as migration owner. Each positive pre-upgrade balance becomes one undated shelf lot. Reconcile these opening quantities against physical stock before relying on availability. Dates cannot be inferred from old purchases.
+
+1. In **Barang masuk**, choose **Rak** (default) or **Gudang** on each line. Enter an optional expiry date. Each receipt line creates one lot. Use separate receipts for different dates of the same SKU.
+2. In **Katalog**, use **Rak dan gudang** to move base units of a specific lot. The owner can review the last 20 transfers per product. A transfer updates both locations atomically and leaves total stock and average cost unchanged. If confirmation is lost, reopen the same item in the same tab and use **Kirim ulang**.
+3. Filter for expired items or the next 30 days. Stock status uses total physical quantity. **Siap jual** counts only unexpired shelf stock. A dated lot is blocked starting at midnight on its printed date in Asia/Jakarta. Expired goods can move off the shelf into the warehouse. Disposal and inventory write-offs are outside this release.
+4. Checkout consumes the earliest dated eligible shelf lot first, then undated stock. The cashier must physically pick the matching goods. There is no batch scanner. Accounting still uses the product moving average.
+
+Purchase lines accept optional `location` (`shelf` or `warehouse`) and `expires_on` (YYYY-MM-DD). Owners can fetch `GET /api/v1/products/{id}/locations` and send `POST /api/v1/transfers` with a fresh `Idempotency-Key` and a body such as `{"lot_id":1,"destination":"shelf","quantity":5}`. Reuse the same key and body only for retries.
+
 ## Receive stock
 
 On [Barang masuk](http://127.0.0.1:5173/#barang-masuk), select a supplier and one or more distinct products. Enter quantities and unit costs in whole rupiah. Save once, then open **Katalog → Riwayat stok** and select a receipt number to see the original details.
