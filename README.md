@@ -117,6 +117,21 @@ Send a JSON request to `POST /api/v1/products` using an authenticated HTTP clien
 
 The API trims surrounding whitespace and uppercases the code. A successful registration returns HTTP 201 with code `MI01`, quantity 0 and average cost 0. Both rows are written in one transaction. Reusing the code returns 409. Invalid fields, including an opening quantity or cost, return 422.
 
+## Packaging and loose goods
+
+Upgrade to `0006_units` with Alembic and apply [grant_units.sql](backend/grant_units.sql) as the migration owner after the earlier grants. Existing stock and receipt quantities retain their original units. The migration does not reinterpret products previously registered in kilograms.
+
+In **Katalog**, choose the smallest unit at registration. The selling price, minimum stock and balance all use that unit. Use **Ubah harga** to configure optional pack and case sizes. Both sizes count base units directly. Leave a field empty to disable that package, or send zero in a PATCH request.
+
+| Base unit | Receiving | Checkout |
+|---|---|---|
+| bungkus | Set **Isi 1 pak** to 5 and **Isi 1 dus** to 40. Receive one dus at 100000. | Selling three at 3500 leaves 37 and recognizes 7500 COGS. |
+| gram or g | Receive two kg at 12500 each. This adds 2000 grams. | Enter 250 for a quarter kilo. At 15 per gram the sale totals 3750 and COGS is 3125. |
+
+Select **Kemasan** before entering the purchase price. Enter the price per selected package. The API accepts an optional `package` on each purchase line, e.g. `{"product_id":1,"quantity":2,"unit_cost":100000,"package":{"unit":"dus","factor":40}}`. An outdated conversion returns 409 and rolls back the entire purchase. Reopen the form and check the current package size. Saved purchase lines retain the original conversion.
+
+Cashier shortcuts set the base quantity to one package or add another package. Sales receipts use base units. Prices are proportional, with no wholesale discount. Selling prices must be whole rupiah per base unit. A price such as 14500 per kg cannot be represented exactly per gram yet. Do not round it silently. For fractional kg purchases, enter the equivalent grams only when the purchase cost per gram is also exact.
+
 ## Receive stock
 
 On [Barang masuk](http://127.0.0.1:5173/#barang-masuk), select a supplier and one or more distinct products. Enter quantities and unit costs in whole rupiah. Save once, then open **Katalog → Riwayat stok** and select a receipt number to see the original details.
