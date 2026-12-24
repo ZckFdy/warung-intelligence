@@ -44,7 +44,7 @@ def test_access(accounts):
                 "paid": 0, "customer": "Demo", "items": [{"product_id": 1, "quantity": 1, "expected_price": 1}]
             }).status_code == 403
             for method, path in [("GET", "/reports/daily"), ("POST", "/expenses"),
-                                 ("POST", "/cash-events"), ("GET", "/dashboard"), ("GET", "/payables"), ("POST", "/supplier-payments"),
+                                 ("POST", "/cash-events"), ("GET", "/dashboard"), ("GET", "/restock"), ("GET", "/payables"), ("POST", "/supplier-payments"),
                                  ("GET", "/receivables"), ("POST", "/repayments"),
                                  ("GET", "/products/1/locations"), ("POST", "/transfers"), ("POST", "/stock-counts"),
                                  ("GET", "/products/1/movements"), ("GET", "/purchases/1"),
