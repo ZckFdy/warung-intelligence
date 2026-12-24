@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { CircleAlert, CircleCheck, Clock3, Database, RefreshCw, Server, Store } from 'lucide-react'
+import { CircleAlert, CircleCheck, Clock3, Database, RefreshCw, Server, Store, Boxes, ChartColumn, Wallet, Activity, Truck, ShoppingBasket } from 'lucide-react'
 import { Catalog } from './Catalog'
 import { Dashboard } from './Dashboard'
 import { Cashier } from './Cashier'
@@ -9,6 +9,22 @@ import { Receiving } from './Receiving'
 import { checkHealth, type Health } from './health'
 import '@fontsource-variable/plus-jakarta-sans'
 import './style.css'
+
+const links = [
+  ['dashboard', 'Dashboard', ChartColumn], ['kasir', 'Kasir', ShoppingBasket],
+  ['katalog', 'Katalog', Boxes], ['barang-masuk', 'Barang masuk', Truck],
+  ['keuangan', 'Keuangan', Wallet], ['status', 'Status sistem', Activity],
+] as const
+
+function Navigation({ route }: { route: string }) {
+  return <aside className="sidebar">
+    <div className="brand"><Store size={27} aria-hidden="true"/>Lismatrix</div>
+    <nav aria-label="Menu utama">{links.map(([hash, label, Icon]) =>
+      <a key={hash} href={'#' + hash} aria-current={route === hash ? 'page' : undefined}>
+        <Icon size={19} aria-hidden="true"/>{label}
+      </a>)}</nav>
+  </aside>
+}
 
 const REFRESH_SECONDS = 15
 
@@ -28,7 +44,7 @@ function App() {
   const finance = route === '#keuangan'
   const receiving = route === '#barang-masuk'
   useEffect(() => {
-    const navigate = () => setRoute(location.hash)
+    const navigate = () => { setRoute(location.hash); window.scrollTo(0, 0) }
     window.addEventListener('hashchange', navigate)
     return () => window.removeEventListener('hashchange', navigate)
   }, [])
@@ -57,7 +73,7 @@ function App() {
     return () => clearInterval(timer)
   }, [dashboard])
 
-  if (dashboard) return <Dashboard/>
+
 
   const healthy = status === 'healthy'
   const warning = !healthy && status !== 'loading'
@@ -69,27 +85,12 @@ function App() {
       state: healthy ? 'ok' : status === 'databaseDown' ? 'down' : 'unknown' },
   ]
 
-  return <>
-    <header className="border-b border-[#e2e8e4] bg-white">
-      <div className="wrap flex min-h-19 flex-wrap items-center justify-between gap-3 py-3">
-        <div className="flex items-center gap-3 text-lg font-extrabold tracking-tight">
-          <span className="rounded-xl bg-[#c91830] p-2 text-white"><Store size={23}/></span>
-          Lismatrix
-        </div>
-        <nav className="flex gap-2 text-sm font-bold">
-          <a href="#dashboard">Dashboard</a>
-          <a href="#kasir" aria-current={cashier ? 'page' : undefined}>Kasir</a>
-          <a href="#katalog" aria-current={catalog ? 'page' : undefined}>Katalog</a>
-          <a href="#barang-masuk" aria-current={receiving ? 'page' : undefined}>Barang masuk</a>
-          <a href="#keuangan" aria-current={finance ? 'page' : undefined}>Keuangan</a>
-          <a href="#status" aria-current={!finance && !cashier && !catalog && !receiving ? 'page' : undefined}>Status sistem</a>
-        </nav>
-      </div>
-    </header>
-    {finance ? <Finance/> : cashier ? <Cashier/> : catalog ? <Catalog/> : receiving ? <Receiving/> : <main className="wrap py-9 sm:py-16">
+  return <div className="store-app">
+    <Navigation route={dashboard ? 'dashboard' : route.slice(1)}/>
+    {dashboard ? <Dashboard/> : finance ? <Finance/> : cashier ? <Cashier/> : catalog ? <Catalog/> : receiving ? <Receiving/> : <main className="wrap py-9 sm:py-16">
       <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Status sistem</h1>
-        <button onClick={refresh} disabled={busy} className="flex cursor-pointer items-center gap-2 rounded-xl bg-[#10644e] px-5 py-3 text-sm font-bold text-white hover:bg-[#084c3a] disabled:opacity-70">
+        <button onClick={refresh} disabled={busy} className="primary text-sm font-bold disabled:opacity-70">
           <RefreshCw size={17} className={busy ? 'motion-safe:animate-spin' : ''}/>
           {busy ? 'Memeriksa…' : 'Periksa koneksi'}
         </button>
@@ -104,8 +105,8 @@ function App() {
       </section>
       <div className="my-5 grid gap-5 sm:grid-cols-2">
         {services.map(({ name, tech, Icon, state }) =>
-          <article key={name} className="flex flex-wrap items-center gap-4 rounded-2xl border border-[#dfe6e1] bg-white p-6">
-            <span className="rounded-xl bg-[#f0f5f2] p-3 text-[#315c51]"><Icon size={25}/></span>
+          <article key={name} className="flex flex-wrap items-center gap-4 rounded-2xl border border-neutral-200 bg-white p-6">
+            <span className="rounded-xl bg-blush p-3 text-brand"><Icon size={25}/></span>
             <div><h2 className="text-lg font-bold">{name}</h2><p className="text-sm text-slate-600">{tech}</p></div>
             <span className={'badge ' + state}>
               {status === 'loading' ? 'Memeriksa' : state === 'ok' ? 'Terhubung' : state === 'down' ? 'Terputus' : 'Belum diketahui'}
@@ -117,7 +118,7 @@ function App() {
         <span>Otomatis setiap {REFRESH_SECONDS} detik</span>
       </footer>
     </main>}
-  </>
+  </div>
 }
 
 createRoot(document.getElementById('root')!).render(<App/>)

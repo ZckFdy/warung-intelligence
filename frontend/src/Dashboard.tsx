@@ -1,15 +1,10 @@
 import { useState } from 'react'
-import { Bell, Boxes, ChartColumn, CircleDollarSign, ReceiptText, Store, Wallet, Activity, Truck, ShoppingBasket } from 'lucide-react'
+import { Bell, CircleDollarSign, ReceiptText, Wallet } from 'lucide-react'
 import data from './simulation.json'
 import { money } from './shop'
 import './dashboard.css'
 
 const names = 'Jan Feb Mar Apr Mei Jun Jul Agu Sep Okt Nov Des'.split(' ')
-const links = [
-  ['dashboard', 'Dashboard', ChartColumn], ['kasir', 'Kasir', ShoppingBasket],
-  ['katalog', 'Katalog', Boxes], ['barang-masuk', 'Barang masuk', Truck],
-  ['keuangan', 'Keuangan', Wallet], ['status', 'Status sistem', Activity],
-] as const
 const number = (value: number) => value.toLocaleString('id-ID')
 
 export function Dashboard() {
@@ -28,16 +23,9 @@ export function Dashboard() {
   const period = months.slice(start, start + 6)
   const ceiling = Math.ceil(Math.max(...period.map(m => m.revenue)) / 10_000_000) * 10
   const available = (5000 - low) / 50
-  return <div className="lx">
-    <aside>
-      <h1><Store size={28}/>Lismatrix</h1>
-      <nav>{links.map(([hash, label, Icon]) =>
-        <a key={hash} href={'#' + hash} aria-current={hash === 'dashboard' ? 'page' : undefined}>
-          <Icon size={18}/>{label}</a>)}</nav>
-    </aside>
-    <main>
+  return <main className="dashboard">
       <header>
-        <div><small>SIMULASI · 2026</small><h2>Dashboard</h2></div>
+        <div><small>SIMULASI · 2026</small><h1>Dashboard</h1></div>
         <select aria-label="Skenario" value={Number(volume)} onChange={e => setVolume(e.target.value === '1')}>
           <option value="0">Reguler · 30 struk/hari</option><option value="1">Uji beban · 100.000 struk</option>
         </select>
@@ -92,6 +80,5 @@ export function Dashboard() {
           <section><h3>Mode latihan</h3><p>Angka simulasi terpisah dari kasir. Transaksi di menu lain tidak mengubah dashboard ini.</p></section>
         </div>
       </div>
-    </main>
-  </div>
+  </main>
 }
