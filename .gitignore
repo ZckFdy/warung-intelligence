@@ -16,6 +16,11 @@ pgpass.conf
 *.backup
 *.sqlite*
 *.db
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+!/frontend/public/Produk-Lismatrix.xlsx
 pgdata/
 __pycache__/
 *.py[cod]
