@@ -5,7 +5,7 @@ test('distinguishes database failure from an unreachable API and recovers', asyn
   await page.route(endpoint, route => route.fulfill({
     status: 503, json: { service: 'ok', database: 'unavailable' },
   }))
-  await page.goto('/')
+  await page.goto('/#status')
   const api = page.getByRole('article').filter({ hasText: 'Backend' })
   const db = page.getByRole('article').filter({ hasText: 'Database' })
   await expect(api).toContainText('Terhubung')
@@ -29,7 +29,7 @@ test('mobile layout fits and refreshes automatically', async ({ page }) => {
     calls++
     return route.fulfill({ json: { service: 'ok', database: 'ok' } })
   })
-  await page.goto('/')
+  await page.goto('/#status')
   await expect(page.getByRole('status')).toContainText('Semua layanan terhubung')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
   await expect(page.getByText('Otomatis setiap 15 detik')).toBeVisible()
