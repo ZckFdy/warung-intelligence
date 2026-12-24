@@ -1,12 +1,14 @@
 import { apiFetch } from './shop'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ChevronLeft, ChevronRight, Package, Plus, Search, Truck, X } from 'lucide-react'
+import { Locations } from './Locations'
 import { Movements } from './Receiving'
 
 type Kind = 'products' | 'suppliers'
 type Supplier = { id: number; name: string; note: string | null }
 type Product = import("./units").Units & {
   id: number; name: string; code: string; category: string | null; unit: string
+  warehouse: number; available: number; soon: number; expired: number
   sale_price: number; minimum_stock: number; quantity: number; status: string
 }
 type Listing = { items: (Product | Supplier)[]; total: number; limit: number }
@@ -107,6 +109,8 @@ export function Catalog() {
   const [failure, setFailure] = useState(false)
   const [editing, setEditing] = useState<Product>()
   const [adding, setAdding] = useState(false)
+  const [locations, setLocations] = useState<Product>()
+  const [expiry, setExpiry] = useState('')
   const [selected, setSelected] = useState<Product>()
   const [notice, setNotice] = useState('')
   const [revision, setRevision] = useState(0)
@@ -118,6 +122,7 @@ export function Catalog() {
     setResult(undefined)
     const timer = setTimeout(async () => {
       const params = new URLSearchParams({ q: query.trim(), page: String(page) })
+      if (expiry) params.set('expiry', expiry)
       if (status) params.set('status', status)
       try {
         const response = await apiFetch('/api/v1/' + kind + '?' + params, {
@@ -131,11 +136,12 @@ export function Catalog() {
       }
     }, 200)
     return () => { clearTimeout(timer); controller.abort() }
-  }, [kind, query, status, page, revision])
+  }, [kind, query, status, expiry, page, revision])
 
   function resetFilters() {
     setQuery('')
     setStatus('')
+    setExpiry('')
     setPage(1)
     setNotice('')
   }
@@ -155,12 +161,16 @@ export function Catalog() {
             {key === 'products' ? <><Package size={18}/>Barang</> : <><Truck size={18}/>Pemasok</>}
           </button>)}
       </div>
-      <div className="flex flex-col gap-3 p-5 sm:flex-row">
+      <div className="flex flex-col flex-wrap gap-3 p-5 sm:flex-row">
         <div className="relative grow">
           <Search className="absolute top-3 left-3 text-slate-500" size={18}/>
           <input type="search" aria-label={searchLabel} placeholder={searchLabel} value={query}
             onChange={e => { setQuery(e.target.value); setPage(1); setNotice('') }}/>
         </div>
+        {product && <select aria-label="Kedaluwarsa" value={expiry} onChange={e => { setExpiry(e.target.value); setPage(1) }}>
+          <option value="">Semua tanggal</option><option value="soon">Dalam 30 hari</option>
+          <option value="expired">Sudah kedaluwarsa</option>
+        </select>}
         {product && <select aria-label="Status stok" value={status} onChange={e => { setStatus(e.target.value); setPage(1) }}>
           <option value="">Semua status stok</option><option value="aman">Aman</option>
           <option value="menipis">Menipis</option><option value="habis">Habis</option>
@@ -168,7 +178,7 @@ export function Catalog() {
       </div>
       {failure ? <p role="alert" className="p-8 text-center">Katalog gagal dimuat. <button className="underline" onClick={() => setRevision(r => r + 1)}>Coba lagi</button></p>
         : !result ? <p className="p-8 text-center">Memuat…</p>
-        : !result.total ? <p className="p-10 text-center text-slate-600">{query || status ? 'Tidak ada hasil yang cocok.' : 'Belum ada ' + labels[kind] + '.'}</p>
+        : !result.total ? <p className="p-10 text-center text-slate-600">{query || status || expiry ? 'Tidak ada hasil yang cocok.' : 'Belum ada ' + labels[kind] + '.'}</p>
         : <>
           <div className="overflow-x-auto">
             <table>
@@ -176,8 +186,12 @@ export function Catalog() {
               <tbody>{result.items.map(item => <tr key={item.id}>
                 {'code' in item ? <>
                   <td><strong>{item.name}</strong><div className="mt-1 text-xs text-slate-500">{item.code}{item.category && ' · ' + item.category}</div>
-                    <button className="mt-2 text-brand underline" onClick={() => setSelected(item)}>Riwayat stok</button></td>
-                  <td>Rp{rupiah.format(item.sale_price)}<button className="mt-1 block text-brand underline" onClick={() => setEditing(item)}>Ubah harga</button></td><td>{item.quantity} {item.unit}</td><td>{item.minimum_stock}</td>
+                    <button className="mt-2 text-brand underline" onClick={() => setSelected(item)}>Riwayat stok</button>
+                    <button className="block text-brand underline" onClick={() => setLocations(item)}>Rak dan gudang</button></td>
+                  <td>Rp{rupiah.format(item.sale_price)}<button className="mt-1 block text-brand underline" onClick={() => setEditing(item)}>Ubah harga</button></td><td><span>{item.quantity} {item.unit}</span>
+                    {item.warehouse != null && <div className="mt-1 text-xs">Rak {item.quantity - item.warehouse} · Gudang {item.warehouse}<br/>Siap jual {item.available}</div>}
+                    {item.expired > 0 && <p className="text-xs text-brand">{item.expired} kedaluwarsa</p>}
+                    {item.soon > 0 && <p className="text-xs text-amber-800">{item.soon} dalam 30 hari</p>}</td><td>{item.minimum_stock}</td>
                   <td><span className={'stock ' + item.status}>{item.status}</span></td>
                 </> : <><td><strong>{item.name}</strong></td><td className="whitespace-pre-wrap">{item.note || '—'}</td></>}
               </tr>)}</tbody>
@@ -193,6 +207,7 @@ export function Catalog() {
           </div>
         </>}
     </section>
+    {locations && <Locations product={locations} close={() => { setLocations(undefined); setRevision(r => r + 1) }}/>}
     {selected && <Movements product={selected} close={() => setSelected(undefined)}/>}
     {editing && <EntryForm kind="products" editing={editing} close={() => setEditing(undefined)} saved={name => {
       setEditing(undefined); setNotice(name + ' berhasil diperbarui.'); setRevision(r => r + 1)

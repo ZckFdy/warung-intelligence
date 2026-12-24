@@ -6,6 +6,7 @@ import { money } from './shop'
 import { SaleProof, type SaleReceipt } from './SaleProof'
 
 import { byId, ProductSearch, useProductSearch, type Product } from './ProductSearch'
+const saleable = (product: Product) => product.available ?? product.quantity
 type Row = { product: Product; count: number }
 type Pending = { key: string; cart: Row[]; cash: string }
 
@@ -52,7 +53,7 @@ export function Cashier({ role }: { role: string }) {
   }, [matches])
   const total = cart.reduce((sum, row) => sum + row.product.sale_price * row.count, 0)
   const change = Number(cash) - total
-  const invalid = cart.some(({ product, count }) => count < 1 || count > available(product).quantity
+  const invalid = cart.some(({ product, count }) => count < 1 || count > saleable(available(product))
     || product.sale_price !== available(product).sale_price)
   const canPay = !checking && !checkFailed && cart.length && !invalid && Number.isSafeInteger(Number(cash)) && change >= 0
 
@@ -126,16 +127,16 @@ export function Cashier({ role }: { role: string }) {
             : matches.map(product => {
               const row = cart.find(r => r.product.id === product.id)
               return <button className="stock-choice" key={product.id}
-                disabled={locked || (row?.count ?? 0) >= product.quantity || (!!row && row.product.sale_price !== product.sale_price)}
+                disabled={locked || (row?.count ?? 0) >= saleable(product) || (!!row && row.product.sale_price !== product.sale_price)}
                 onClick={() => update(product, (row?.count ?? 0) + 1)}>
-                <span>{product.name}<small className="mt-1 block font-normal text-slate-600">{product.code} · {product.quantity} {product.unit}</small></span>
+                <span>{product.name}<small className="mt-1 block font-normal text-slate-600">{product.code} · Rak {saleable(product)} {product.unit}</small></span>
                 <span>{money(product.sale_price)}</span>
-                {product.quantity ? <Plus size={19}/> : <span className="stock habis">Habis</span>}
+                {saleable(product) ? <Plus size={19}/> : <span className="stock habis">Habis</span>}
               </button>
             })}
         </div>
-        {matches && matches.length > 0 && matches.every(p => !p.quantity) && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm">
-          Stok pada halaman ini kosong. {role === 'owner' && <a className="font-bold underline" href="#barang-masuk">Catat barang masuk</a>}
+        {matches && matches.length > 0 && matches.every(p => !saleable(p)) && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm">
+          Tidak ada stok rak yang siap dijual pada halaman ini. {role === 'owner' && <a className="font-bold underline" href="#barang-masuk">Catat barang masuk</a>}
         </p>}
       </section>
       <form className="paper" onSubmit={pay}>
@@ -149,9 +150,9 @@ export function Cashier({ role }: { role: string }) {
               <div className="flex justify-between gap-2 text-sm font-bold"><span>{product.name}</span>{money(product.sale_price * count)}</div>
               <div className="my-2 flex items-center gap-2">
                 <button type="button" aria-label={'Kurangi ' + product.code} disabled={count <= 1} onClick={() => update(product, count - 1)}><Minus size={18}/></button>
-                <div className="w-20"><input aria-label={'Jumlah ' + product.code} type="number" required min="1" max={current.quantity}
+                <div className="w-20"><input aria-label={'Jumlah ' + product.code} type="number" required min="1" max={saleable(current)}
                   value={count || ''} onChange={e => update(product, Number(e.target.value))}/></div>
-                <button type="button" aria-label={'Tambah ' + product.code} disabled={count >= current.quantity} onClick={() => update(product, count + 1)}><Plus size={18}/></button>
+                <button type="button" aria-label={'Tambah ' + product.code} disabled={count >= saleable(current)} onClick={() => update(product, count + 1)}><Plus size={18}/></button>
                 <button type="button" aria-label={'Hapus ' + product.code} className="ml-auto text-red-800"
                   onClick={() => { setCart(cart.filter(r => r.product.id !== product.id)); setError('') }}><Trash2 size={17}/></button>
               </div>
@@ -159,17 +160,17 @@ export function Cashier({ role }: { role: string }) {
               <div className="my-2 flex flex-wrap gap-2">
                 {packages(current).map(pack => <div key={pack.unit} className="flex gap-1">
                   <button type="button" className="rounded-lg bg-blush px-3 py-2 text-brand"
-                    disabled={pack.factor > current.quantity}
+                    disabled={pack.factor > saleable(current)}
                     onClick={() => update(product, pack.factor)}>
                     1 {pack.unit} = {pack.factor} {product.unit}
                   </button>
                   <button type="button" className="rounded-lg border border-neutral-200 px-3 py-2"
                     aria-label={'Tambah 1 ' + pack.unit + ' ' + product.code}
-                    disabled={count + pack.factor > current.quantity}
+                    disabled={count + pack.factor > saleable(current)}
                     onClick={() => update(product, count + pack.factor)}>+1 {pack.unit}</button>
                 </div>)}
               </div>
-              {!pending && count > current.quantity && <p className="text-sm text-red-800">Stok tersisa {current.quantity}.</p>}
+              {!pending && count > saleable(current) && <p className="text-sm text-red-800">Stok tersisa {saleable(current)}.</p>}
               {!pending && product.sale_price !== current.sale_price && <button className="text-amber-900 underline" type="button"
                 onClick={() => update(current, count)}>Setujui harga baru {money(current.sale_price)}</button>}
             </div>

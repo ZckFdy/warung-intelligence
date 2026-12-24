@@ -41,6 +41,7 @@ def test_access(accounts):
         assert client.post(api + "/sales", json={}).status_code == 422
         if role == "helper":
             for method, path in [("GET", "/reports/daily"), ("POST", "/expenses"),
+                                 ("GET", "/products/1/locations"), ("POST", "/transfers"),
                                  ("GET", "/products/1/movements"), ("GET", "/purchases/1"),
                                  ("PATCH", "/products/1"), ("POST", "/products"),
                                  ("GET", "/suppliers"), ("GET", "/sales/1")]:

@@ -8,7 +8,8 @@ import { CheckCircle2, Plus, Trash2, X } from 'lucide-react'
 
 type Product = Units & { id: number; name: string; code: string; unit: string; quantity: number }
 type Supplier = { id: number; name: string }
-type Line = { package?: Package; product_id: number; unit_cost: number; quantity: number }
+type Placement = { location?: 'shelf' | 'warehouse'; expires_on?: string }
+type Line = Placement & { package?: Package; product_id: number; unit_cost: number; quantity: number }
 type Receipt = {
   number: string; supplier_name: string; occurred_at: string; total: number
   items: (Line & { name: string; unit: string; factor?: number; base_unit?: string; stock_quantity?: number })[]
@@ -23,6 +24,7 @@ function Proof({ receipt }: { receipt: Receipt }) {
     <p className="my-3 text-sm">{receipt.supplier_name} · {date(receipt.occurred_at)}</p>
     {receipt.items.map(item => <div className="receipt-line" key={item.product_id}>
       <div><strong>{item.name}</strong><p>{item.quantity} {item.unit} × {money(item.unit_cost)}</p>
+        {item.location && <p>{item.location === 'warehouse' ? 'Gudang' : 'Rak'} · {item.expires_on || 'Tanpa tanggal'}</p>}
         {item.factor && item.factor > 1 && <p className="text-sm">Masuk {item.stock_quantity} {item.base_unit}</p>}</div>
       <strong>{money(item.quantity * item.unit_cost)}</strong>
     </div>)}
@@ -77,13 +79,13 @@ export function Movements({ product, close }: { product: Product; close: () => v
   </dialog>
 }
 
-const blank = () => ({ package: undefined as Package | undefined, product_id: 0, unit_cost: '', quantity: '1' })
+const blank = () => ({ location: undefined as Placement['location'], expires_on: undefined as string | undefined, package: undefined as Package | undefined, product_id: 0, unit_cost: '', quantity: '1' })
 
 export function Receiving() {
   const [pending, setPending] = useState<Pending | null>(() => JSON.parse(sessionStorage.getItem(storageKey) || 'null'))
   const [supplier, setSupplier] = useState(pending?.supplier_id || 0)
   const [lines, setLines] = useState(() => pending?.items.map(i => ({
-    package: i.package, product_id: i.product_id, quantity: String(i.quantity), unit_cost: String(i.unit_cost),
+    location: i.location, expires_on: i.expires_on, package: i.package, product_id: i.product_id, quantity: String(i.quantity), unit_cost: String(i.unit_cost),
   })) || [blank()])
   const [catalog, setCatalog] = useState<{ products: Product[]; suppliers: Supplier[] }>()
   const [failed, setFailed] = useState(false)
@@ -183,7 +185,7 @@ export function Receiving() {
               <label>Barang {i + 1}
                 <select required value={line.product_id || ''} onChange={e => {
                   const id = Number(e.target.value)
-                  change(i, {product_id: id, package: undefined, unit_cost: ''})
+                  change(i, { ...blank(), product_id: id })
                   setSelected(choices.filter(p => p.id === id || lines.some((r, j) => j !== i && r.product_id === p.id)))
                 }}>
                   <option value="">Pilih barang</option>
@@ -199,6 +201,18 @@ export function Receiving() {
                   {units.map(u => <option key={u.unit} value={u.unit}>{u.unit} ({u.factor} {product.unit})</option>)}
                 </select>
               </label>}
+              {product && <>
+                <label>Lokasi {i + 1}
+                  <select value={line.location || 'shelf'} onChange={e => change(i, {
+                    location: e.target.value === 'warehouse' ? 'warehouse' : undefined,
+                  })}>
+                    <option value="shelf">Rak</option><option value="warehouse">Gudang</option>
+                  </select>
+                </label>
+                <label>Kedaluwarsa (opsional)
+                  <input type="date" value={line.expires_on || ''} onChange={e => change(i, { expires_on: e.target.value || undefined })}/>
+                </label>
+              </>}
               </div>
               <label>Jumlah {product && '(' + (line.package?.unit || product.unit) + ')'}
                 <input type="number" min="1" max="2147483647" required value={line.quantity}

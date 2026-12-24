@@ -1,4 +1,5 @@
 """Record one cash purchase and all stock changes in one transaction."""
+from datetime import date, timedelta, timezone
 from typing import Literal
 from decimal import Decimal, ROUND_HALF_UP, localcontext
 
@@ -11,6 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.catalog import catalog_connection, unavailable
 from app.transactions import MAX_QUANTITY, MAX_RUPIAH, Rejected, claim_request
 
+WIB = timezone(timedelta(hours=7))
 router = APIRouter(tags=["Purchases"])
 
 
@@ -26,6 +28,14 @@ class Line(BaseModel):
     quantity: int = Field(gt=0, le=MAX_QUANTITY)
     unit_cost: int = Field(ge=0, le=MAX_RUPIAH)
     package: Package | None = None
+    location: Literal["shelf", "warehouse"] | None = None
+    expires_on: str | None = Field(None, pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+
+    @model_validator(mode="after")
+    def valid_date(self):
+        if self.expires_on:
+            date.fromisoformat(self.expires_on)
+        return self
 
 
 class Purchase(BaseModel):
@@ -56,8 +66,10 @@ def receipt(db, purchase_id):
             "code": "PURCHASE_NOT_FOUND", "message": "Bukti pembelian tidak ditemukan.",
         })
     rows = db.execute(text("""
-        SELECT product_id, code, name, unit, quantity, unit_cost, subtotal, factor, base_unit, stock_quantity
-        FROM purchase_items WHERE purchase_id = :id ORDER BY id
+        SELECT i.product_id, i.code, i.name, i.unit, i.quantity, i.unit_cost, i.subtotal,
+               i.factor, i.base_unit, i.stock_quantity, l.received_at AS location, l.expires_on
+        FROM purchase_items i LEFT JOIN stock_lots l ON l.purchase_item_id = i.id
+        WHERE i.purchase_id = :id ORDER BY i.id
     """), {"id": purchase_id})
     return {**header, "items": [dict(row) for row in rows.mappings()]}
 
@@ -101,6 +113,10 @@ def register(db, key, purchase):
             if unit == base or factor != line.package.factor:
                 raise Rejected(409, "UNIT_CHANGED", "Periksa isi kemasan dan muat ulang data barang.")
         delta = line.quantity * factor
+        location = line.location or "shelf"
+        expires = date.fromisoformat(line.expires_on) if line.expires_on else None
+        if expires and expires <= occurred_at.astimezone(WIB).date() and location == "shelf":
+            raise Rejected(422, "EXPIRED", "Barang kedaluwarsa tidak boleh masuk rak.")
         quantity = stock.quantity + delta
         if quantity > MAX_QUANTITY:
             raise Rejected(422, "STOCK_LIMIT", "Jumlah stok melebihi kapasitas.")
@@ -115,6 +131,12 @@ def register(db, key, purchase):
             RETURNING id
         """), dict(purchase=purchase_id, code=stock.code, name=stock.name,
                    unit=unit, factor=factor, base_unit=stock.unit, **line.model_dump(exclude={"package"})))
+        db.execute(text("""
+            INSERT INTO stock_lots(product_id, purchase_item_id, received_at, expires_on, shelf, warehouse)
+            VALUES (:product, :item, :location, :expires, :shelf, :warehouse)
+        """), dict(product=stock.id, item=item_id, location=location, expires=expires,
+                   shelf=delta if location == "shelf" else 0,
+                   warehouse=delta if location == "warehouse" else 0))
         db.execute(text("""
             UPDATE stock_balances SET quantity = :quantity, average_cost = :average
             WHERE product_id = :product

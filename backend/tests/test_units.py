@@ -71,4 +71,5 @@ def test_upgrade_with_old_purchase(empty_database):
     command.upgrade(config, "head")
     with psycopg.connect(empty_database) as db:
         assert db.execute("SELECT stock_quantity, base_unit, factor, subtotal FROM purchase_items").fetchone() == (10, "pcs", 1, 25000)
+        assert db.execute("SELECT shelf, warehouse, expires_on FROM stock_lots").fetchall() == [(10, 0, None)]
     command.downgrade(config, "0005_auth")
