@@ -1,3 +1,4 @@
+import { ExcelImport } from './ExcelImport'
 import { Scanner } from './Scanner'
 import { apiFetch } from './shop'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -175,6 +176,9 @@ export function Catalog() {
       <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Katalog</h1>
       <button className="primary" onClick={() => { setNotice(''); setAdding(true) }}><Plus size={18}/>Tambah {labels[kind]}</button>
     </div>
+    {product && <ExcelImport saved={count => {
+      resetFilters(); setNotice(count + ' produk berhasil diimpor. Stok awal nol.'); setRevision(r => r + 1)
+    }}/>}
     {notice && <p role="status" className="mb-4 rounded-xl bg-emerald-50 p-4 text-sm text-[#095c43]">{notice}</p>}
     <section className="overflow-hidden rounded-2xl border border-neutral-200 bg-white">
       <div className="flex gap-6 border-b border-neutral-200 px-5">
