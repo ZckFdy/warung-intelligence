@@ -21,18 +21,18 @@ class Transfer(BaseModel):
 
 
 @router.get("/products/{product_id}/locations")
-def locations(product_id: int):
+def locations(product_id: int, include_empty: bool = False):
     try:
         with catalog_connection() as db:
             db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"))
-            params = {"id": product_id}
+            params = {"id": product_id, "all_lots": include_empty}
             lots = db.execute(text("""
                 SELECT l.id, l.shelf, l.warehouse, l.expires_on, p.number,
                        l.expires_on - (now() AT TIME ZONE 'Asia/Jakarta')::date AS days_left
                 FROM stock_lots l
                 LEFT JOIN purchase_items i ON i.id = l.purchase_item_id
                 LEFT JOIN purchases p ON p.id = i.purchase_id
-                WHERE l.product_id = :id AND (shelf > 0 OR warehouse > 0)
+                WHERE l.product_id = :id AND (:all_lots OR shelf > 0 OR warehouse > 0)
                 ORDER BY expires_on NULLS LAST, l.id
             """), params).mappings().all()
             transfers = db.execute(text("""

@@ -198,10 +198,12 @@ def movements(product_id: int, page: int = Query(1, ge=1), limit: int = Query(20
             count = db.scalar(text("SELECT count(*) FROM stock_movements WHERE product_id = :id"), args)
             rows = db.execute(text("""
                 SELECT m.id, m.delta, m.occurred_at,
-                       CASE WHEN m.delta > 0 THEN 'purchase' ELSE 'sale' END AS type,
-                       coalesce(p.id, s.id) AS source_id, coalesce(p.number, s.number) AS number,
-                       p.supplier_name, i.unit_cost, i.unit, i.quantity, i.factor, si.unit_price
+                       CASE WHEN m.count_id IS NOT NULL THEN 'count' WHEN m.delta > 0 THEN 'purchase' ELSE 'sale' END AS type,
+                       coalesce(p.id, s.id, m.count_id) AS source_id, coalesce(p.number, s.number) AS number,
+                       c.reason, c.location, c.lot_id, c.expected, c.counted, c.note, c.amount,
+                       p.supplier_name, coalesce(i.unit_cost, c.unit_cost) AS unit_cost, i.unit, i.quantity, i.factor, si.unit_price
                 FROM stock_movements m
+                LEFT JOIN stock_counts c ON c.request_id = m.count_id
                 LEFT JOIN purchase_items i ON m.purchase_item_id = i.id
                 LEFT JOIN purchases p ON i.purchase_id = p.id
                 LEFT JOIN sale_items si ON m.sale_item_id = si.id

@@ -10,6 +10,7 @@ type Expense = { category: string; amount: number; note: string | null }
 type SavedExpense = Expense & { id: number; occurred_at: string }
 type Attempt = { key: string; data: Expense }
 type Report = {
+  stock_loss?: number; family_stock: number; stock_surplus: number
   drawer?: DrawerState
   current_supplier_reminders?: { overdue: number; today: number; upcoming: number }
   purchase_cash: number; new_payables: number; supplier_cash: number; supplier_transfer: number
@@ -112,7 +113,7 @@ function Summary({ report }: { report: Report }) {
     <article className="flex flex-col justify-center rounded-2xl bg-brand p-6 text-white">
       <h2 className="font-bold">Hasil operasional</h2>
       <strong className="my-3 text-3xl wrap-anywhere">{money(report.operating_result)}</strong>
-      <p className="text-sm text-white">Laba kotor dikurangi biaya operasional</p>
+      <p className="text-sm text-white">Laba kotor dikurangi biaya operasional dan kerugian stok</p>
     </article>
     <dl className="paper grid gap-3">
       {figures.map(([name, value, color]) => <div key={name}>
@@ -175,6 +176,15 @@ export function Finance() {
     {!day ? <p>Pilih tanggal laporan.</p> : failed ? <p role="alert" className="paper">Laporan gagal dimuat. <button className="underline" onClick={() => setRevision(r => r + 1)}>Coba lagi</button></p>
       : !report ? <p>Memuat laporan…</p> : <>
         <Summary report={report}/>
+        {report.stock_loss != null && <section className="paper mt-5 text-sm">
+          <h2 className="mb-3 font-bold">Koreksi persediaan</h2>
+          <div className="grid gap-2 sm:grid-cols-3">
+            <p>Kerugian stok {money(report.stock_loss)}</p>
+            <p>Diambil keluarga {money(report.family_stock)}</p>
+            <p>Stok berlebih {money(report.stock_surplus)}</p>
+          </div>
+          <p className="mt-2 text-slate-600">Nilai berdasarkan biaya rata-rata saat koreksi. Hanya kerugian stok yang mengurangi hasil operasional.</p>
+        </section>}
         {report.drawer && <Drawer key={report.date} drawer={report.drawer} day={report.date} today={jakartaDay()}
           refresh={message => { setNotice(message); setRevision(r => r + 1) }}/>}
         {report.purchase_cash != null && <section className="paper mt-5 grid gap-3 text-sm sm:grid-cols-2">

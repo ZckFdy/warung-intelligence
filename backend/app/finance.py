@@ -124,6 +124,12 @@ def build_report(db, day):
                coalesce(sum(amount) FILTER (WHERE method = 'transfer'), 0) AS transfer
         FROM supplier_payments WHERE occurred_at >= :start_at AND occurred_at < :end_at
     """), dict(bounds)).one()
+    adjustments = db.execute(text("""
+        SELECT coalesce(sum(amount) FILTER (WHERE delta < 0 AND reason <> 'family'), 0) AS loss,
+               coalesce(sum(amount) FILTER (WHERE reason = 'family'), 0) AS family,
+               coalesce(sum(amount) FILTER (WHERE delta > 0), 0) AS surplus
+        FROM stock_counts WHERE occurred_at >= :start_at AND occurred_at < :end_at
+    """), dict(bounds)).one()
     expenses = [dict(row) for row in db.execute(text("""
         SELECT id, category, amount, note, occurred_at FROM expenses
         WHERE occurred_at >= :start_at AND occurred_at < :end_at
@@ -142,7 +148,9 @@ def build_report(db, day):
         "credit_sales": sum(s["credit"] for s in sales),
         "cash_collections": int(collections.cash), "transfer_collections": int(collections.transfer),
         "revenue": revenue, "cogs": cogs, "gross_profit": revenue - cogs,
-        "operating_expenses": costs, "operating_result": revenue - cogs - costs,
+        "stock_loss": int(adjustments.loss), "family_stock": int(adjustments.family),
+        "stock_surplus": int(adjustments.surplus), "operating_expenses": costs,
+        "operating_result": revenue - cogs - costs - int(adjustments.loss),
     }
     movements = (sum(s["total"] > s["transfer"] + s["credit"] for s in sales)
                  + len(expenses) + purchases.movements + supplier_paid.movements + collections.movements)

@@ -9,6 +9,42 @@ test.beforeEach(async ({ page }) => {
     route.fulfill({ json: { items: [product], total: 1, page: 1, limit: 20 } }))
 })
 
+test('physical count on an empty lot survives a lost confirmation and shows in history', async ({ page }) => {
+  const keys: string[] = []
+  const lot = { id: 7, shelf: 0, warehouse: 0, number: 'BM-7', expires_on: null, days_left: null }
+  const entry = { product_id: 1, lot_id: 7, location: 'warehouse', expected: 0, counted: 2, reason: 'count', note: 'Temuan' }
+  await page.route('**/api/v1/products/1/locations*', r => r.fulfill({ json: { transfers: [],
+    lots: keys.length ? [{ ...lot, warehouse: 2 }] : r.request().url().includes('include_empty=true') ? [lot] : [] } }))
+  await page.route('**/api/v1/stock-counts', r => {
+    expect(r.request().postDataJSON()).toEqual(entry)
+    keys.push(r.request().headers()['idempotency-key'])
+    return keys.length === 1 ? r.abort() : r.fulfill({ json: { ...entry, delta: 2, amount: 5000 } })
+  })
+  await page.route('**/api/v1/products/1/movements?*', r => r.fulfill({ json: {
+    total: 1, quantity: 2, average_cost: 2500, items: [{ ...entry, id: 1, type: 'count', delta: 2,
+      amount: 5000, occurred_at: new Date().toISOString() }],
+  } }))
+  await page.goto('/#katalog')
+  await page.getByText('Rak dan gudang').click()
+  await page.getByText('Tampilkan batch kosong untuk opname').click()
+  await page.getByText('Opname dan koreksi').click()
+  await page.getByLabel('Sisa fisik').fill('2')
+  await page.getByLabel('Catatan opname').fill('Temuan')
+  await expect(page.getByText('Selisih +2 pcs')).toBeVisible()
+  await page.getByText('Simpan opname').click()
+  await expect(page.getByRole('button', { name: 'Kirim ulang' })).toBeVisible()
+  await page.reload()
+  await page.getByText('Rak dan gudang').click()
+  await page.getByText('Kirim ulang').click()
+  await expect(page.getByText(/Opname tersimpan/)).toBeVisible()
+  await page.getByRole('button', { name: 'Tutup' }).click()
+  await page.getByText('Riwayat stok').click()
+  await expect(page.getByText('Temuan')).toBeVisible()
+  await expect(page.getByText('0 → 2 pcs')).toBeVisible()
+  expect(keys[0]).toBeTruthy()
+  expect(keys).toEqual([keys[0], keys[0]])
+})
+
 test('warehouse stock cannot enter the cart', async ({ page }) => {
   await page.goto('/#kasir')
   await expect(page.getByRole('button', { name: /MI · Rak 0/ })).toBeDisabled()
