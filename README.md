@@ -89,6 +89,10 @@ Upgrade to revision `0005_auth` and run [grant_auth.sql](backend/grant_auth.sql)
 
 ## Catalog API
 
+Kasir and Barang masuk request 20 products at a time. Search waits for 250 ms of typing inactivity and cancels obsolete requests. An exact code comes first. For selected products use repeated IDs, e.g. `GET /api/v1/products?ids=1&ids=5000&limit=100` with up to 100 IDs per request. The checkout API still checks prices and quantities inside the transaction.
+
+With the disposable database setup above, run `python -m pytest tests/test_volume.py -q -s` in backend with its virtual environment active. The check loads 5,000 fictional products and compares the first page with a full walk of 50 pages using the helper account. One local run measured 3,365 versus 815,440 bytes of JSON, excluding headers. The corresponding 0.062 and 3.390 seconds include FastAPI TestClient and PostgreSQL. These numbers measure different amounts of work and do not predict phone or network latency.
+
 | Endpoint | Behavior |
 |---|---|
 | `POST /api/v1/products` | Register a product and its zero balance in one transaction. |

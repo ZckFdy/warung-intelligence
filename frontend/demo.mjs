@@ -44,6 +44,8 @@ try {
     await fill('Jumlah MI01', '3')
     await fill('Uang tunai', '15000')
     await text('Bayar').click()
+    // Change is also visible before payment. Wait for the committed receipt.
+    await expect(text('Pembayaran berhasil')).toBeVisible()
     await expect(text('Rp4.500')).toBeVisible()
     const rejected = await page.request.post(new URL('/api/v1/sales', page.url()).href, {
       headers: { 'X-Lismatrix': '1', 'Idempotency-Key': 'oversell' },
