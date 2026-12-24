@@ -21,7 +21,7 @@ Assumptions include six packs for wholesale pricing, 80% cash probability, trans
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**Local demo · H15** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
+**Local demo · H16** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
 
 [Three-minute walkthrough and verification results](docs/demo.md) · [Synthetic forecasting experiment](ml/README.md)
 
@@ -179,6 +179,19 @@ Example request using existing supplier and product IDs
 Use a new key for each new purchase. The first request returns 201. Repeating the same payload and key returns the original receipt with 200. Reusing the key with different data returns 409. If the response is lost, use **Kirim ulang** in the same tab. The pending request survives a reload in session storage. If the tab was closed, check stock history before starting another purchase.
 
 Starting from zero, ten units at IDR 2,500 add IDR 25,000 in inventory. Five more at IDR 2,800 bring the balance to 15 units at an average of IDR 2,600. The server locks balances in product ID order and rounds the moving average to six decimal places.
+
+## H16 daily cash drawer
+
+Upgrade the H15 database to `0011_cash` and apply [grant_cash.sql](backend/grant_cash.sql) as migration owner. There is no generated opening cash. The migration refuses to downgrade while cash history exists.
+
+Open **Keuangan / Kas laci** as owner. One drawer covers all cash activity for a Jakarta calendar day, including transactions recorded before the opening amount was entered. Enter the original float once with **Buka kas**. Count it afresh each morning. The previous day's balance is never assumed.
+
+* Cash received includes sales after change, cash collections on customer credit and other deposits. Transfers and unpaid balances stay outside the drawer.
+* Cash paid includes purchases and advances, supplier installments paid in cash, operating expenses, other cash out and personal withdrawals. Use manual entries only for movements outside the automatic totals. Give each a reason. These entries leave operating profit unchanged.
+* At 22:00 WIB the current day's open report shows a reminder. Refresh the daily report before counting. Use **Tutup kas** to enter the physical amount and review the difference (physical minus expected). Confirm manually. A positive difference is a surplus. A negative difference is a shortage.
+* A count saves an immutable snapshot. A cash transaction arriving later flags the day for another count and preserves the earlier one. A previously opened day can also be closed from its dated report. If a response is lost, use **Kirim ulang** in the same browser tab before making another entry.
+
+The owner-only `POST /api/v1/cash-events` accepts a new `Idempotency-Key` and fields `business_day`, `kind`, `amount` and optional `note`. The kinds are `open`, `in`, `out`, `withdraw` and `close`. For a close, send the `expected` and `movements` values from the daily report's `drawer`. A stale count returns 409. Refresh and recount.
 
 ## H15 supplier payables
 
