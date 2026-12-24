@@ -7,6 +7,7 @@ from fastapi import Depends, FastAPI, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.credit import router as credit_router
 from app.locations import router as locations_router
 from app.auth import authorize, router as auth_router
 from app.products import router
@@ -18,7 +19,7 @@ from app.finance import router as finance_router
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 app = FastAPI(title="Lismatrix")
 app.include_router(auth_router, prefix="/api/v1")
-for protected in (router, catalog_router, purchase_router, sales_router, finance_router, locations_router):
+for protected in (router, catalog_router, purchase_router, sales_router, finance_router, locations_router, credit_router):
     app.include_router(protected, prefix="/api/v1", dependencies=[Depends(authorize)])
 
 

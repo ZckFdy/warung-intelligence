@@ -27,7 +27,12 @@ function receiptText(sale: SaleReceipt, width: number) {
   }
   line(divider)
   amount('Total', sale.total)
-  amount('Tunai', sale.paid)
+  amount('Tunai', sale.paid - (sale.transfer || 0))
+  if (sale.transfer) amount('Transfer', sale.transfer)
+  if (sale.credit) {
+    line('Pelanggan ' + sale.customer)
+    amount('Bon awal', sale.credit)
+  }
   amount('Kembalian', sale.change_due)
   line(divider)
   line('Terima kasih')

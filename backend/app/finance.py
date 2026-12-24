@@ -65,11 +65,16 @@ def daily_report(response: Response, date: str = Query(pattern=r"^\d{4}-\d{2}-\d
                        (CAST(:day AS date) + 1)::timestamp AT TIME ZONE 'Asia/Jakarta' AS end_at
             """), {"day": day}).mappings().one()
             sales = [dict(row) for row in db.execute(text("""
-                SELECT s.id, s.number, s.occurred_at, s.total, sum(i.cogs) AS cogs
+                SELECT s.id, s.number, s.occurred_at, s.total, s.transfer, s.credit, sum(i.cogs) AS cogs
                 FROM sales s JOIN sale_items i ON i.sale_id = s.id
                 WHERE s.occurred_at >= :start_at AND s.occurred_at < :end_at
                 GROUP BY s.id ORDER BY s.occurred_at DESC, s.id DESC
             """), dict(bounds)).mappings()]
+            collections = db.execute(text("""
+                SELECT coalesce(sum(amount) FILTER (WHERE method = 'cash'), 0) AS cash,
+                       coalesce(sum(amount) FILTER (WHERE method = 'transfer'), 0) AS transfer
+                FROM repayments WHERE occurred_at >= :start_at AND occurred_at < :end_at
+            """), dict(bounds)).one()
             expenses = [dict(row) for row in db.execute(text("""
                 SELECT id, category, amount, note, occurred_at FROM expenses
                 WHERE occurred_at >= :start_at AND occurred_at < :end_at
@@ -83,6 +88,10 @@ def daily_report(response: Response, date: str = Query(pattern=r"^\d{4}-\d{2}-\d
     costs = sum(e["amount"] for e in expenses)
     return {
         "date": day, "timezone": "Asia/Jakarta", "sales": sales, "expenses": expenses,
+        "cash_sales": sum(s["total"] - s["credit"] - s["transfer"] for s in sales),
+        "transfer_sales": sum(s["transfer"] for s in sales),
+        "credit_sales": sum(s["credit"] for s in sales),
+        "cash_collections": int(collections.cash), "transfer_collections": int(collections.transfer),
         "revenue": revenue, "cogs": cogs, "gross_profit": revenue - cogs,
         "operating_expenses": costs, "operating_result": revenue - cogs - costs,
     }

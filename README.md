@@ -21,7 +21,7 @@ Assumptions include six packs for wholesale pricing, 80% cash probability, trans
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**Local demo · H9** — The React app manages a searchable catalog, cash purchases, stock history, cash checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
+**Local demo · H14** — The React app manages a searchable catalog, cash purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
 
 [Three-minute walkthrough and verification results](docs/demo.md) · [Synthetic forecasting experiment](ml/README.md)
 
@@ -144,7 +144,7 @@ In **Katalog**, choose the smallest unit at registration. The selling price, min
 
 Select **Kemasan** before entering the purchase price. Enter the price per selected package. The API accepts an optional `package` on each purchase line, e.g. `{"product_id":1,"quantity":2,"unit_cost":100000,"package":{"unit":"dus","factor":40}}`. An outdated conversion returns 409 and rolls back the entire purchase. Reopen the form and check the current package size. Saved purchase lines retain the original conversion.
 
-Cashier shortcuts set the base quantity to one package or add another package. Sales receipts use base units. Prices are proportional, with no wholesale discount. Selling prices must be whole rupiah per base unit. A price such as 14500 per kg cannot be represented exactly per gram yet. Do not round it silently. For fractional kg purchases, enter the equivalent grams only when the purchase cost per gram is also exact.
+Cashier shortcuts set the base quantity to one package or add another package. Sales receipts use base units. Prices use the configured retail or wholesale rate per base unit. Selling prices must be whole rupiah per base unit. A price such as 14500 per kg cannot be represented exactly per gram yet. Do not round it silently. For fractional kg purchases, enter the equivalent grams only when the purchase cost per gram is also exact.
 
 ## Shelf, warehouse and expiration
 
@@ -180,6 +180,16 @@ Use a new key for each new purchase. The first request returns 201. Repeating th
 
 Starting from zero, ten units at IDR 2,500 add IDR 25,000 in inventory. Five more at IDR 2,800 bring the balance to 15 units at an average of IDR 2,600. The server locks balances in product ID order and rounds the moving average to six decimal places.
 
+## H14 payments and customer credit
+
+Upgrade through `0009_payments` and apply [grant_payments.sql](backend/grant_payments.sql) as migration owner after the earlier grants. Existing sales remain cash sales. Downgrade is blocked while wholesale settings, transfer or credit records exist.
+
+* In **Katalog / Ubah harga**, set both wholesale fields or leave both blank. The minimum must be at least two base units. Once reached, the lower unit price applies to the entire quantity of that SKU. For example, five units at IDR 3,000 each cost IDR 15,000. The server checks the effective price again.
+* In **Kasir**, either role may record cash, transfer or both. Verify bank deposits manually. There is no bank or QRIS integration. The API field `paid` includes cash plus `transfer`. Change is paid in cash.
+* Only the owner may choose **Catat sisa sebagai bon** and enter a fictional customer label. A sale can be wholly or partly unpaid. Use distinct codes for people with similar names. The receipt keeps the original debt and each sale has its own balance.
+* In **Keuangan / Bon pelanggan**, search across dates and open a receipt to record an installment or use **Isi sisa penuh**. Check the method before saving. After an interrupted request use **Kirim ulang** in the same tab. The API uses `GET /api/v1/receivables` and `POST /api/v1/repayments` with a unique `Idempotency-Key` and fields `sale_id`, `amount` and `method` (`cash` or `transfer`).
+* Revenue and stock are recorded once at checkout. Collections appear separately on their payment date in Jakarta time. The simulation dashboard still uses separate demonstration data.
+
 ## Cash checkout
 
 Receive stock first. Open [Kasir](http://127.0.0.1:5173/#kasir), choose a product, adjust the quantity, enter cash and press **Bayar**. Use **Uang pas** for exact payment. Open **Katalog → Riwayat stok** and select a sale number to view the saved receipt.
@@ -199,7 +209,7 @@ The receipt shows IDR 10,500 in sales and IDR 4,500 in change. Seven units remai
 |---|---|
 | 201 or 200 | Save the receipt ID. Retrieve it with `GET /api/v1/sales/{id}`. An identical retry returns the original receipt. |
 | 409 | Review changed prices, insufficient stock or conflicting request keys before retrying. |
-| 422 | Correct input or payment. An underpayment returns the shortfall. |
+| 422 | Correct input or payment. An underpayment without a customer returns the shortfall. |
 | Lost response or 503 | Use **Kirim ulang** in the same tab, including after reload. Check movement history before starting over if the tab was closed. |
 
 ## Operating expenses and daily results
@@ -239,7 +249,7 @@ npx playwright test
 
 ## How the pieces fit together
 
-1. The cashier enters a sale in **frontend**. The screen sends the cart and cash received to the API.
+1. The cashier enters a sale in **frontend**. The screen sends the cart and payment details to the API.
 2. **backend** checks stock, records the receipt and updates inventory in one database transaction. The daily report reads the saved sale.
 3. **ml** generates its own synthetic daily sales. Checkout runs independently of model training.
 
@@ -255,4 +265,4 @@ The [H6 synthetic experiment](ml/README.md) compares weekly sales, linear regres
 
 ## Availability and limits
 
-The demo supports two local roles and cash transactions. Individual staff accounts, formal accounting, purchasing recommendations and model monitoring are later milestones.
+The demo supports two local roles, split payments and customer credit. Individual staff accounts, formal accounting, purchasing recommendations and model monitoring are later milestones.

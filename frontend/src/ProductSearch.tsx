@@ -4,7 +4,7 @@ import { Search } from 'lucide-react'
 import { apiFetch } from './shop'
 
 export type Product = import("./units").Units & {
-  available?: number; id: number; name: string; code: string; unit: string; quantity: number; sale_price: number
+  wholesale_min?: number; wholesale_price?: number; available?: number; id: number; name: string; code: string; unit: string; quantity: number; sale_price: number
 }
 type Page = { items: Product[]; total: number }
 const limit = 20

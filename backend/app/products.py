@@ -3,7 +3,7 @@ from functools import lru_cache
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import create_engine, make_url, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.pool import NullPool
@@ -30,6 +30,16 @@ class ProductCreate(BaseModel):
     category: str | None = None
     unit: str = Field(min_length=1)
     sale_price: int = Field(gt=0, le=2**63 - 1)
+    wholesale_min: int = Field(default=0, ge=0, le=2**31 - 1)
+    wholesale_price: int = Field(default=0, ge=0, le=2**53 - 1)
+
+    @model_validator(mode="after")
+    def validate_wholesale(self):
+        if self.wholesale_min or self.wholesale_price:
+            if self.wholesale_min < 2 or not 0 < self.wholesale_price < self.sale_price:
+                raise ValueError("Invalid wholesale tier")
+        return self
+
     pack_size: int = Field(default=0, ge=0, le=2**31 - 1)
     case_size: int = Field(default=0, ge=0, le=2**31 - 1)
 
@@ -77,8 +87,8 @@ def create_product(product: ProductCreate):
             with database(url).begin() as connection:
                 # The unique index also covers simultaneous registrations.
                 product_id = connection.scalar(text("""
-                    INSERT INTO products (code, barcode, name, category, unit, sale_price, minimum_stock, pack_size, case_size)
-                    VALUES (:code, :barcode, :name, :category, :unit, :sale_price, :minimum_stock, :pack_size, :case_size)
+                    INSERT INTO products (code, barcode, name, category, unit, sale_price, minimum_stock, pack_size, case_size, wholesale_min, wholesale_price)
+                    VALUES (:code, :barcode, :name, :category, :unit, :sale_price, :minimum_stock, :pack_size, :case_size, :wholesale_min, :wholesale_price)
                     ON CONFLICT (code) DO NOTHING RETURNING id
                 """), product.model_dump())
                 if product_id is None:

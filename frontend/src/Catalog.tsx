@@ -9,7 +9,7 @@ type Kind = 'products' | 'suppliers'
 type Supplier = { id: number; name: string; note: string | null }
 type Product = import("./units").Units & {
   id: number; name: string; code: string; category: string | null; unit: string
-  barcode?: string | null; warehouse: number; available: number; soon: number; expired: number
+  wholesale_min?: number; wholesale_price?: number; barcode?: string | null; warehouse: number; available: number; soon: number; expired: number
   sale_price: number; minimum_stock: number; quantity: number; status: string
 }
 type Listing = { items: (Product | Supplier)[]; total: number; limit: number }
@@ -35,13 +35,19 @@ function EntryForm({ kind, close, saved, editing }: {
     const sizes = {
       pack_size: Number(fields.pack_size || 0), case_size: Number(fields.case_size || 0),
     }
+    const tier = { wholesale_min: Number(fields.wholesale_min), wholesale_price: Number(fields.wholesale_price) }
+    if (product && (tier.wholesale_min || tier.wholesale_price) &&
+        (tier.wholesale_min < 2 || tier.wholesale_price < 1 || tier.wholesale_price >= Number(fields.sale_price))) {
+      return setError('Isi minimum 2 satuan atau lebih dan harga grosir di bawah harga jual.')
+    }
     const payload = editing ? {
+      ...(tier.wholesale_min !== (editing.wholesale_min || 0) || tier.wholesale_price !== (editing.wholesale_price || 0) ? tier : {}),
       ...(barcode.trim() !== (editing.barcode || '') ? { barcode: barcode.trim() || null } : {}),
       ...(sizes.pack_size !== (editing.pack_size || 0) ? { pack_size: sizes.pack_size } : {}),
       ...(sizes.case_size !== (editing.case_size || 0) ? { case_size: sizes.case_size } : {}),
       sale_price: Number(fields.sale_price), minimum_stock: Number(fields.minimum_stock),
     } : product ? {
-      ...fields, ...sizes, barcode: barcode.trim() || null, sale_price: Number(fields.sale_price), minimum_stock: Number(fields.minimum_stock),
+      ...fields, ...sizes, ...tier, barcode: barcode.trim() || null, sale_price: Number(fields.sale_price), minimum_stock: Number(fields.minimum_stock),
       category: fields.category || null,
     } : { ...fields, note: fields.note || null }
     setBusy(true)
@@ -88,6 +94,13 @@ function EntryForm({ kind, close, saved, editing }: {
             <label>Harga jual (Rp)<input required type="number" name="sale_price" min="1" max="9007199254740991" placeholder="3500" defaultValue={editing?.sale_price}/></label>
             <label>Stok minimum<input required type="number" name="minimum_stock" min="0" max="2147483647" defaultValue={editing?.minimum_stock ?? 0}/></label>
           </div>
+          <div className="grid grid-cols-2 gap-3">
+            <label>Minimum grosir<input type="number" min="2" max="2147483647" name="wholesale_min"
+              placeholder="Opsional" defaultValue={editing?.wholesale_min || ''}/></label>
+            <label>Harga grosir (Rp)<input type="number" min="1" max="9007199254740991" name="wholesale_price"
+              placeholder="Per satuan" defaultValue={editing?.wholesale_price || ''}/></label>
+          </div>
+          <p className="text-xs text-slate-600">Harga grosir berlaku untuk semua {unit || 'satuan'} saat jumlah minimum tercapai. Kosongkan keduanya untuk menonaktifkan.</p>
           <p className="text-sm text-slate-600">Harga jual dan stok minimum per {unit || 'satuan dasar'}. Untuk barang timbang, gunakan gram. 1 kg = 1.000 gram.</p>
           <div className="grid grid-cols-2 gap-3">
             {unit.trim().toLowerCase() !== 'pak' && <label>Isi 1 pak<input type="number" min="2" max="2147483647"
@@ -200,7 +213,9 @@ export function Catalog() {
                     {item.barcode && <div className="text-xs text-slate-600">{item.barcode}</div>}
                     <button className="mt-2 text-brand underline" onClick={() => setSelected(item)}>Riwayat stok</button>
                     <button className="block text-brand underline" onClick={() => setLocations(item)}>Rak dan gudang</button></td>
-                  <td>Rp{rupiah.format(item.sale_price)}<button className="mt-1 block text-brand underline" onClick={() => setEditing(item)}>Ubah harga</button></td><td><span>{item.quantity} {item.unit}</span>
+                  <td>Rp{rupiah.format(item.sale_price)}
+                    {!!item.wholesale_min && <small className="block">Mulai {item.wholesale_min} · Rp{rupiah.format(item.wholesale_price!)}</small>}
+                    <button className="mt-1 block text-brand underline" onClick={() => setEditing(item)}>Ubah harga</button></td><td><span>{item.quantity} {item.unit}</span>
                     {item.warehouse != null && <div className="mt-1 text-xs">Rak {item.quantity - item.warehouse} · Gudang {item.warehouse}<br/>Siap jual {item.available}</div>}
                     {item.expired > 0 && <p className="text-xs text-brand">{item.expired} kedaluwarsa</p>}
                     {item.soon > 0 && <p className="text-xs text-amber-800">{item.soon} dalam 30 hari</p>}</td><td>{item.minimum_stock}</td>

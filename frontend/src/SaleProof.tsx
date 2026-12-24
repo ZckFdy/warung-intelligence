@@ -2,6 +2,7 @@ import { date, money } from './shop'
 import { ReceiptActions } from './ReceiptActions'
 
 export type SaleReceipt = {
+  transfer?: number; credit?: number; customer?: string
   id: number; number: string; occurred_at: string; total: number; paid: number; change_due: number
   items: { product_id: number; name: string; code: string; unit: string; quantity: number; unit_price: number; subtotal: number }[]
 }
@@ -15,7 +16,9 @@ export function SaleProof({ receipt }: { receipt: SaleReceipt }) {
       <strong>{money(item.subtotal)}</strong>
     </div>)}
     <div className="receipt-line font-bold">Total<span>{money(receipt.total)}</span></div>
-    <div className="receipt-line">Tunai<span>{money(receipt.paid)}</span></div>
+    <div className="receipt-line">Tunai<span>{money(receipt.paid - (receipt.transfer || 0))}</span></div>
+    {!!receipt.transfer && <div className="receipt-line">Transfer<span>{money(receipt.transfer)}</span></div>}
+    {!!receipt.credit && <div className="receipt-line">Bon awal · {receipt.customer}<span>{money(receipt.credit)}</span></div>}
     <div className="receipt-line text-lg font-bold text-brand">Kembalian<span>{money(receipt.change_due)}</span></div>
     <ReceiptActions sale={receipt}/>
   </section>
