@@ -48,11 +48,13 @@ def receipt(db, sale_id):
         SELECT product_id, code, name, unit, quantity, unit_price, subtotal
         FROM sale_items WHERE sale_id = :id ORDER BY id
     """), {"id": sale_id})
-    return {**header, "items": [dict(row) for row in items.mappings()]}
+    reversal = db.execute(text("SELECT kind, reason, occurred_at FROM reversals WHERE sale_id=:id"),
+                          {"id": sale_id}).mappings().first()
+    return {**header, **({"reversal": dict(reversal)} if reversal else {}), "items": [dict(row) for row in items.mappings()]}
 
 
-def register(db, key, sale):
-    request_id, created = claim_request(db, key, "sale", sale)
+def register(db, key, sale, role="owner"):
+    request_id, created = claim_request(db, key, "sale", sale, role)
     if not created:
         return db.execute(text("SELECT id FROM sales WHERE request_id = :id"),
                           {"id": request_id}).scalar_one(), False
@@ -118,7 +120,7 @@ def checkout(sale: Sale, response: Response, role: str = Depends(authorize),
         return JSONResponse(status_code=403, content={"message": "Bon hanya dapat dibuat pemilik."})
     try:
         with catalog_connection() as db:
-            sale_id, created = register(db, idempotency_key, sale)
+            sale_id, created = register(db, idempotency_key, sale, role)
             response.status_code = 201 if created else 200
             return receipt(db, sale_id)
     except Rejected as exc:

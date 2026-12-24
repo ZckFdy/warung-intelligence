@@ -36,6 +36,10 @@ def overview(db, day, period, today):
             FROM sales s JOIN sale_items i ON i.sale_id=s.id
             WHERE s.occurred_at >= :first AND s.occurred_at < :stop
             UNION ALL
+            SELECT r.occurred_at, -i.subtotal, -i.cogs, 0, 0, NULL
+            FROM reversals r JOIN sale_items i ON i.sale_id=r.sale_id
+            WHERE r.occurred_at >= :first AND r.occurred_at < :stop
+            UNION ALL
             SELECT occurred_at, 0, 0, amount, 0, NULL FROM expenses
             WHERE occurred_at >= :first AND occurred_at < :stop
             UNION ALL
@@ -57,7 +61,8 @@ def overview(db, day, period, today):
             SELECT i.product_id, count(DISTINCT s.id) AS receipts, sum(i.quantity) AS qty,
                    sum(i.subtotal) AS revenue
             FROM sales s JOIN sale_items i ON i.sale_id=s.id
-            WHERE s.occurred_at >= :start AND s.occurred_at < :stop GROUP BY i.product_id
+            WHERE s.occurred_at >= :start AND s.occurred_at < :stop
+              AND NOT EXISTS (SELECT FROM reversals WHERE sale_id=s.id AND occurred_at < :stop) GROUP BY i.product_id
         ), ranked AS (
             SELECT p.id, p.name, p.code, p.unit, coalesce(s.receipts,0) AS receipts,
                    coalesce(s.qty,0) AS qty, coalesce(s.revenue,0) AS revenue,
@@ -89,7 +94,7 @@ def overview(db, day, period, today):
         FROM inventory) SELECT * FROM ranked WHERE low_rank <= 5 OR expiry_rank <= 5
     """)).mappings().all()
     balances = db.execute(text("""
-        SELECT (SELECT coalesce(sum(credit),0) FROM sales)
+        SELECT (SELECT coalesce(sum(credit),0) FROM sales s WHERE NOT EXISTS (SELECT FROM reversals WHERE sale_id=s.id))
                 - (SELECT coalesce(sum(amount),0) FROM repayments) AS receivable,
                (SELECT coalesce(sum(total-advance),0) FROM purchases WHERE due_on IS NOT NULL)
                 - (SELECT coalesce(sum(amount),0) FROM supplier_payments) AS payable

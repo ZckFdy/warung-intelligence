@@ -1,3 +1,4 @@
+import { Journal, ReversalForm, type Activity, type Refund } from './Reversals'
 import { Drawer, type DrawerState } from './Drawer'
 import { Credit, pendingCollection, pendingSupplier } from './Credit'
 import { apiFetch } from './shop'
@@ -10,6 +11,7 @@ type Expense = { category: string; amount: number; note: string | null }
 type SavedExpense = Expense & { id: number; occurred_at: string }
 type Attempt = { key: string; data: Expense }
 type Report = {
+  refunds?: Refund[]; activity?: Activity[]
   stock_loss?: number; family_stock: number; stock_surplus: number
   drawer?: DrawerState
   current_supplier_reminders?: { overdue: number; today: number; upcoming: number }
@@ -87,7 +89,7 @@ function ExpenseForm({ close, saved }: { close: () => void; saved: (item: SavedE
   </dialog>
 }
 
-function ReceiptDialog({ id, close }: { id: number; close: () => void }) {
+function ReceiptDialog({ id, close, saved }: { id: number; saved: (stamp: string) => void; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [receipt, setReceipt] = useState<SaleReceipt>()
   const [error, setError] = useState(false)
@@ -97,7 +99,7 @@ function ReceiptDialog({ id, close }: { id: number; close: () => void }) {
   }, [id])
   return <dialog ref={dialog} aria-label="Detail penjualan" onCancel={close}>
     <button className="mb-3 block ml-auto" aria-label="Tutup" onClick={close}><X/></button>
-    {error ? <p role="alert">Struk gagal dimuat.</p> : receipt ? <SaleProof receipt={receipt}/> : 'Memuat struk…'}
+    {error ? <p role="alert">Struk gagal dimuat.</p> : receipt ? <><SaleProof receipt={receipt}/>{!receipt.reversal && <ReversalForm sale={receipt} saved={saved}/>}</> : 'Memuat struk…'}
   </dialog>
 }
 
@@ -176,6 +178,7 @@ export function Finance() {
     {!day ? <p>Pilih tanggal laporan.</p> : failed ? <p role="alert" className="paper">Laporan gagal dimuat. <button className="underline" onClick={() => setRevision(r => r + 1)}>Coba lagi</button></p>
       : !report ? <p>Memuat laporan…</p> : <>
         <Summary report={report}/>
+        <Journal refunds={report.refunds || []} activity={report.activity || []} open={setSelected}/>
         {report.stock_loss != null && <section className="paper mt-5 text-sm">
           <h2 className="mb-3 font-bold">Koreksi persediaan</h2>
           <div className="grid gap-2 sm:grid-cols-3">
@@ -227,7 +230,10 @@ export function Finance() {
           </section>
         </div>
       </>}
-    {selected && <ReceiptDialog id={selected} close={() => setSelected(undefined)}/>}
+    {selected && <ReceiptDialog id={selected} close={() => setSelected(undefined)} saved={stamp => {
+      setSelected(undefined); setRevision(r => r+1); setDay(jakartaDay(new Date(stamp)))
+      setNotice('Koreksi struk tersimpan. Periksa kas dan pengembalian uang.')
+    }}/>}
     {adding && <ExpenseForm close={() => setAdding(false)} saved={expense => {
       setAdding(false); setDay(jakartaDay(new Date(expense.occurred_at))); setRevision(r => r + 1)
       setNotice(expense.category + ' sebesar ' + money(expense.amount) + ' tercatat.')

@@ -82,7 +82,8 @@ def forecasts(db, today, rows, horizon):
     for sale in db.execute(text("""
         SELECT i.product_id, s.occurred_at::date AS day, sum(i.quantity) AS units
         FROM sale_items i JOIN sales s ON s.id = i.sale_id
-        WHERE s.occurred_at >= :start AND s.occurred_at < :today GROUP BY 1, 2
+        WHERE NOT EXISTS (SELECT FROM reversals WHERE sale_id=s.id)
+          AND s.occurred_at >= :start AND s.occurred_at < :today GROUP BY 1, 2
     """), {"start": start, "today": today}):
         if sale.product_id in history:
             history[sale.product_id][(sale.day - start).days] = int(sale.units)
@@ -106,7 +107,8 @@ def plan(db, horizon, budget, method):
         WITH sales_window AS (
             SELECT i.product_id, sum(i.quantity) AS sold, count(DISTINCT s.occurred_at::date) AS active
             FROM sale_items i JOIN sales s ON s.id=i.sale_id
-            WHERE s.occurred_at >= :start AND s.occurred_at < current_date+1 GROUP BY i.product_id
+            WHERE NOT EXISTS (SELECT FROM reversals WHERE sale_id=s.id)
+              AND s.occurred_at >= :start AND s.occurred_at < current_date+1 GROUP BY i.product_id
         ), history AS (
             SELECT DISTINCT ON (i.product_id) i.product_id, i.unit AS pack_unit, i.factor, i.unit_cost,
                    min(p.occurred_at::date) OVER (PARTITION BY i.product_id) AS first_day

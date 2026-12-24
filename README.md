@@ -4,6 +4,26 @@ An Indonesian retail app for a family shop. Track shelf and warehouse stock, sel
 
 Sign in as Pemilik after [account setup](#local-accounts). The [local dashboard](http://127.0.0.1:5173/) reads the training database. The [practice dashboard](http://127.0.0.1:5173/#simulasi) uses separate synthetic scenarios and a December 31 stock snapshot.
 
+## H24 full receipt corrections, account history and daily backups
+
+Install the updated backend requirements. For an existing H23 shop, initialize the encryption key once, take a backup of each database, then upgrade both databases to `0014_reversals`. Apply [grant_reversals.sql](backend/grant_reversals.sql) after all earlier grants and restart both API processes.
+
+### Correct a sale
+
+As owner, open **Keuangan**, select the original sale date, choose the receipt, then expand **Retur atau batalkan struk**. Check the entire receipt, enter the reason and confirm once. A return puts all units in their original lots in the warehouse for inspection. Move sound items to the shelf or record damaged units through stock counts. A void restores the shelf when goods never left. Only full receipts with complete lot allocations and no credit repayments qualify.
+
+The original receipt stays in sales. The correction reduces revenue and historical cost of goods sold on the correction date in Jakarta. The cash component counts as a drawer outflow. Check any previous closing count again. Return the cash and transfer portions manually once. No bank transfer is initiated. Any unpaid credit is released. Restock demand excludes reversed sales. Receipt counts include original receipts.
+
+Owner-only POST /api/v1/reversals accepts sale_id, kind (return or void), reason and an Idempotency-Key header. After a connection failure reopen the original receipt. If it already shows the correction, do not pay again. Otherwise retry in the same tab with **Kirim ulang**. A repeated key and payload returns the existing result. A second correction with another key is rejected.
+
+**Keuangan / Aktivitas akun** shows successful sign-ins, explicit sign-outs, catalog changes, imports and committed operations by account from H24 onward. The two roles identify accounts. They cannot distinguish people sharing one login.
+
+### Schedule the main database backup on Windows
+
+With the backend environment active, run `python recovery.py init` once from backend. Keep the generated backend/.local/keys/backup.key outside Git and copy it separately to secure offline storage. Do not replace it. Loss of the key prevents recovery. Keep another copy of the encrypted archives off this computer. The local key and archives can both be accessed by someone with access to this Windows account.
+
+Run `./tools/schedule-backup.ps1` once from the project root. Task Lismatrix-Daily-Backup runs at 22:15 local time with the current Windows account signed in. Missed runs start when available. PostgreSQL needs to be running. Check LastTaskResult and NextRunTime with `Get-ScheduledTaskInfo -TaskName Lismatrix-Daily-Backup`. Review disk usage regularly. No automatic deletion or remote upload is configured. Practice backups remain manual.
+
 ## H23 opening stock and local recovery
 
 Back up each database first. Upgrade each through Alembic revision `0013_opening` and run [grant_opening.sql](backend/grant_opening.sql) as the table owner after the earlier grants. Restart both API processes and Vite servers. At migration the dedicated lismatrix_practice_h22 database is marked as practice. This marker survives subsequent backups. The application login can only read it. Authentication checks the marker against the server mode and Vite sends the matching mode header. Keep separate database URLs, sessions and ports. Pre-H23 backups lack the marker. Never promote an old practice restore to main.
@@ -25,7 +45,7 @@ python recovery.py backup practice
 python recovery.py restore <trusted-dump-filename>
 ```
 
-Replace the placeholder with the exact filename printed by backup. Dumps in backend/.local/backups omit session rows, but contain sensitive business records and account hashes. They are not encrypted. Restrict access and keep an encrypted offline copy separately. Only restore trusted local archives on the same cluster with the original roles available. Restore creates a fresh lismatrix_restore_* database and checks stock against movements and lots. It never replaces the active database. Check revision, store mode, totals, permissions and login before manually pointing the application and migration URLs at a verified replacement. Keep the original database until recovery is confirmed. Failed restores may leave an isolated database for investigation.
+Replace the placeholder with the exact filename printed by backup. Dumps in backend/.local/backups omit session rows, but contain sensitive business records and account hashes. New .dump.enc archives use Fernet authenticated encryption. Earlier .dump files remain unencrypted and readable by the recovery tool. Restrict access and keep an encrypted offline copy separately. Only restore trusted local archives on the same cluster with the original roles available. Restore creates a fresh lismatrix_restore_* database and checks stock against movements and lots. It never replaces the active database. Check revision, store mode, totals, permissions and login before manually pointing the application and migration URLs at a verified replacement. Keep the original database until recovery is confirmed. Failed restores may leave an isolated database for investigation.
 
 ## H22 practice shop and Excel catalog import
 
@@ -98,7 +118,7 @@ Assumptions include six packs for wholesale pricing, 80% cash probability, trans
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**Local demo · H23** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
+**Local demo · H24** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
 
 [Three-minute walkthrough and verification results](docs/demo.md) · [Synthetic forecasting experiment](ml/README.md)
 

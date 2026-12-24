@@ -6,6 +6,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from openpyxl import load_workbook
 from pydantic import ValidationError
+from app.transactions import owner_event
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
@@ -96,6 +97,7 @@ def import_rows(data, save, opening=False):
                 if row["code"] in codes or row["barcode"] in bars:
                     return invalid(f"Baris {n}. Kode atau barcode sudah ada di katalog.", 409)
             if save:
+                owner_event(db, "catalog", len(products))
                 db.execute(text("""
                     WITH added AS (
                         INSERT INTO products(code,name,unit,sale_price,barcode,category,minimum_stock,

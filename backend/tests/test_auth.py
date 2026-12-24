@@ -52,7 +52,7 @@ def test_access(accounts):
             assert client.post(api + "/sales", headers={"Idempotency-Key": "bon"}, json={
                 "paid": 0, "customer": "Demo", "items": [{"product_id": 1, "quantity": 1, "expected_price": 1}]
             }).status_code == 403
-            for method, path in [("GET", "/reports/daily"), ("POST", "/expenses"),
+            for method, path in [("POST", "/reversals"), ("GET", "/reports/daily"), ("POST", "/expenses"),
                                  ("POST", "/cash-events"), ("GET", "/dashboard"), ("GET", "/restock"), ("POST", "/catalog/import"), ("GET", "/payables"), ("POST", "/supplier-payments"),
                                  ("GET", "/receivables"), ("POST", "/repayments"),
                                  ("GET", "/products/1/locations"), ("POST", "/transfers"), ("POST", "/stock-counts"),

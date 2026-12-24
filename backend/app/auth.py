@@ -92,6 +92,7 @@ def login(data: Login, request: Request, response: Response):
             db.execute("UPDATE staff SET failures = 0, locked_until = NULL WHERE role = %s", (data.role,))
             db.execute("DELETE FROM staff_sessions WHERE expires_at <= now() OR digest = %s",
                        (digest(request.cookies.get(COOKIE, "")),))
+            db.execute("INSERT INTO staff_activity(staff_role,action) VALUES (%s,'login')", (data.role,))
             token = secrets.token_urlsafe(32)
             db.execute("INSERT INTO staff_sessions VALUES (%s, %s, now() + %s * interval '1 second')",
                        (digest(token), data.role, TTL))
@@ -107,7 +108,8 @@ def login(data: Login, request: Request, response: Response):
 def logout(request: Request, response: Response):
     check_write(request)
     with connection() as db:
-        db.execute("DELETE FROM staff_sessions WHERE digest = %s",
+        db.execute("""WITH ended AS (DELETE FROM staff_sessions WHERE digest = %s RETURNING role)
+                      INSERT INTO staff_activity(staff_role,action) SELECT role,'logout' FROM ended""",
                    (digest(request.cookies.get(COOKIE, "")),))
     response.delete_cookie(COOKIE, path="/api/v1", httponly=True, samesite="strict")
     return {"ok": True}

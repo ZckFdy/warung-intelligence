@@ -13,13 +13,19 @@ class Rejected(Exception):
         self.details = details
 
 
-def claim_request(db, key, operation, payload):
+def owner_event(db, action, reference):
+    db.execute(text("""
+        INSERT INTO staff_activity(staff_role,action,reference) VALUES ('owner',:action,:reference)
+    """), dict(action=action, reference=str(reference)))
+
+
+def claim_request(db, key, operation, payload, staff_role="owner"):
     """Return the request ID and whether this transaction won the unique key."""
-    args = dict(key=key, operation=operation,
+    args = dict(key=key, operation=operation, staff_role=staff_role,
                 fingerprint=sha256(payload.model_dump_json(exclude_none=True).encode()).hexdigest())
     request_id = db.scalar(text("""
-        INSERT INTO requests (key, operation, payload_fingerprint)
-        VALUES (:key, :operation, :fingerprint)
+        INSERT INTO requests (key, operation, payload_fingerprint, staff_role)
+        VALUES (:key, :operation, :fingerprint, :staff_role)
         ON CONFLICT (key) DO NOTHING RETURNING id
     """), args)
     if request_id is not None:

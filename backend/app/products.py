@@ -4,6 +4,7 @@ from functools import lru_cache
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from app.transactions import owner_event
 from sqlalchemy import create_engine, make_url, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.pool import NullPool
@@ -100,6 +101,7 @@ def create_product(product: ProductCreate):
                     INSERT INTO stock_balances (product_id) VALUES (:id)
                     RETURNING quantity, average_cost
                 """), {"id": product_id}).one()
+                owner_event(connection, "product", product.code)
                 return ProductCreated(
                     **product.model_dump(), id=product_id,
                     quantity=balance.quantity, average_cost=int(balance.average_cost),

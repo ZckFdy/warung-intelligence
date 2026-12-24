@@ -198,7 +198,7 @@ def movements(product_id: int, page: int = Query(1, ge=1), limit: int = Query(20
             count = db.scalar(text("SELECT count(*) FROM stock_movements WHERE product_id = :id"), args)
             rows = db.execute(text("""
                 SELECT m.id, m.delta, m.occurred_at,
-                       CASE WHEN m.opening_id IS NOT NULL THEN 'opening' WHEN m.count_id IS NOT NULL THEN 'count' WHEN m.delta > 0 THEN 'purchase' ELSE 'sale' END AS type,
+                       CASE WHEN m.reversal_item_id IS NOT NULL THEN r.kind WHEN m.opening_id IS NOT NULL THEN 'opening' WHEN m.count_id IS NOT NULL THEN 'count' WHEN m.delta > 0 THEN 'purchase' ELSE 'sale' END AS type,
                        coalesce(p.id, s.id, m.count_id, m.opening_id) AS source_id, coalesce(p.number, s.number) AS number,
                        c.reason, c.location, c.lot_id, c.expected, c.counted, c.note, c.amount, o.shelf, o.warehouse, o.expires_on,
                        p.supplier_name, coalesce(i.unit_cost, c.unit_cost, o.cost) AS unit_cost, i.unit, i.quantity, i.factor, si.unit_price
@@ -207,7 +207,8 @@ def movements(product_id: int, page: int = Query(1, ge=1), limit: int = Query(20
                 LEFT JOIN stock_counts c ON c.request_id = m.count_id
                 LEFT JOIN purchase_items i ON m.purchase_item_id = i.id
                 LEFT JOIN purchases p ON i.purchase_id = p.id
-                LEFT JOIN sale_items si ON m.sale_item_id = si.id
+                LEFT JOIN sale_items si ON coalesce(m.sale_item_id,m.reversal_item_id) = si.id
+                LEFT JOIN reversals r ON r.sale_id=si.sale_id
                 LEFT JOIN sales s ON si.sale_id = s.id
                 WHERE m.product_id = :id
                 ORDER BY m.occurred_at DESC, m.id DESC LIMIT :limit OFFSET :offset
