@@ -5,7 +5,7 @@ import { Movements } from './Receiving'
 
 type Kind = 'products' | 'suppliers'
 type Supplier = { id: number; name: string; note: string | null }
-type Product = {
+type Product = import("./units").Units & {
   id: number; name: string; code: string; category: string | null; unit: string
   sale_price: number; minimum_stock: number; quantity: number; status: string
 }
@@ -19,6 +19,7 @@ function EntryForm({ kind, close, saved, editing }: {
   const dialog = useRef<HTMLDialogElement>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [unit, setUnit] = useState(editing?.unit ?? '')
   const product = kind === 'products'
   useEffect(() => { dialog.current?.showModal() }, [])
 
@@ -27,10 +28,15 @@ function EntryForm({ kind, close, saved, editing }: {
     if (busy) return
     const form = event.currentTarget
     const fields = Object.fromEntries(new FormData(form))
+    const sizes = {
+      pack_size: Number(fields.pack_size || 0), case_size: Number(fields.case_size || 0),
+    }
     const payload = editing ? {
+      ...(sizes.pack_size !== (editing.pack_size || 0) ? { pack_size: sizes.pack_size } : {}),
+      ...(sizes.case_size !== (editing.case_size || 0) ? { case_size: sizes.case_size } : {}),
       sale_price: Number(fields.sale_price), minimum_stock: Number(fields.minimum_stock),
     } : product ? {
-      ...fields, sale_price: Number(fields.sale_price), minimum_stock: Number(fields.minimum_stock),
+      ...fields, ...sizes, sale_price: Number(fields.sale_price), minimum_stock: Number(fields.minimum_stock),
       category: fields.category || null,
     } : { ...fields, note: fields.note || null }
     setBusy(true)
@@ -66,12 +72,20 @@ function EntryForm({ kind, close, saved, editing }: {
         {product ? <>
           {!editing && <div className="grid grid-cols-2 gap-3">
             <label>Kategori (opsional)<input name="category" placeholder="Makanan"/></label>
-            <label>Satuan<input required name="unit" pattern=".*\S.*" placeholder="bungkus"/></label>
+            <label>Satuan<input required name="unit" value={unit} onChange={e => setUnit(e.target.value)} pattern=".*\S.*" placeholder="bungkus"/></label>
           </div>}
           <div className="grid grid-cols-2 gap-3">
             <label>Harga jual (Rp)<input required type="number" name="sale_price" min="1" max="9007199254740991" placeholder="3500" defaultValue={editing?.sale_price}/></label>
             <label>Stok minimum<input required type="number" name="minimum_stock" min="0" max="2147483647" defaultValue={editing?.minimum_stock ?? 0}/></label>
           </div>
+          <p className="text-sm text-slate-600">Harga jual dan stok minimum per {unit || 'satuan dasar'}. Untuk barang timbang, gunakan gram. 1 kg = 1.000 gram.</p>
+          <div className="grid grid-cols-2 gap-3">
+            {unit.trim().toLowerCase() !== 'pak' && <label>Isi 1 pak<input type="number" min="2" max="2147483647"
+              name="pack_size" placeholder="Opsional" defaultValue={editing?.pack_size || ''}/></label>}
+            {unit.trim().toLowerCase() !== 'dus' && <label>Isi 1 dus<input type="number" min="2" max="2147483647"
+              name="case_size" placeholder="Opsional" defaultValue={editing?.case_size || ''}/></label>}
+          </div>
+          <p className="text-xs text-slate-600">Masukkan isi kemasan dalam {unit || 'satuan dasar'}. Kosongkan jika tidak digunakan.</p>
           <p className="rounded-xl bg-neutral-100 p-3 text-sm">{editing ? 'Harga baru berlaku untuk penjualan berikutnya. Struk lama tetap sama.' : 'Stok awal 0. Stok bertambah saat barang masuk dicatat.'}</p>
         </> : <label>Catatan (opsional)<textarea name="note" rows={3}/></label>}
       </fieldset>

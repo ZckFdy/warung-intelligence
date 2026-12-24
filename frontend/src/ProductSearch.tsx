@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Search } from 'lucide-react'
 import { apiFetch } from './shop'
 
-export type Product = {
+export type Product = import("./units").Units & {
   id: number; name: string; code: string; unit: string; quantity: number; sale_price: number
 }
 type Page = { items: Product[]; total: number }

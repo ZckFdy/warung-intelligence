@@ -1,3 +1,4 @@
+import { packages } from './units'
 import { apiFetch } from './shop'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Banknote, CheckCircle2, Minus, Plus, RefreshCw, ShoppingBasket, Trash2 } from 'lucide-react'
@@ -153,6 +154,20 @@ export function Cashier({ role }: { role: string }) {
                 <button type="button" aria-label={'Tambah ' + product.code} disabled={count >= current.quantity} onClick={() => update(product, count + 1)}><Plus size={18}/></button>
                 <button type="button" aria-label={'Hapus ' + product.code} className="ml-auto text-red-800"
                   onClick={() => { setCart(cart.filter(r => r.product.id !== product.id)); setError('') }}><Trash2 size={17}/></button>
+              </div>
+              <p className="text-sm text-slate-600">{count} {product.unit} × {money(product.sale_price)}</p>
+              <div className="my-2 flex flex-wrap gap-2">
+                {packages(current).map(pack => <div key={pack.unit} className="flex gap-1">
+                  <button type="button" className="rounded-lg bg-blush px-3 py-2 text-brand"
+                    disabled={pack.factor > current.quantity}
+                    onClick={() => update(product, pack.factor)}>
+                    1 {pack.unit} = {pack.factor} {product.unit}
+                  </button>
+                  <button type="button" className="rounded-lg border border-neutral-200 px-3 py-2"
+                    aria-label={'Tambah 1 ' + pack.unit + ' ' + product.code}
+                    disabled={count + pack.factor > current.quantity}
+                    onClick={() => update(product, count + pack.factor)}>+1 {pack.unit}</button>
+                </div>)}
               </div>
               {!pending && count > current.quantity && <p className="text-sm text-red-800">Stok tersisa {current.quantity}.</p>}
               {!pending && product.sale_price !== current.sale_price && <button className="text-amber-900 underline" type="button"
