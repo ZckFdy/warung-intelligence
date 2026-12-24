@@ -1,4 +1,4 @@
-import { Credit, pendingCollection } from './Credit'
+import { Credit, pendingCollection, pendingSupplier } from './Credit'
 import { apiFetch } from './shop'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ChevronRight, Plus, ReceiptText, RefreshCw, X } from 'lucide-react'
@@ -9,6 +9,8 @@ type Expense = { category: string; amount: number; note: string | null }
 type SavedExpense = Expense & { id: number; occurred_at: string }
 type Attempt = { key: string; data: Expense }
 type Report = {
+  current_supplier_reminders?: { overdue: number; today: number; upcoming: number }
+  purchase_cash: number; new_payables: number; supplier_cash: number; supplier_transfer: number
   cash_sales: number; transfer_sales: number; credit_sales: number
   cash_collections: number; transfer_collections: number
   date: string; revenue: number; cogs: number; gross_profit: number
@@ -125,6 +127,8 @@ export function Finance() {
   const [day, setDay] = useState(() => jakartaDay())
   const [report, setReport] = useState<Report>()
   const [failed, setFailed] = useState(false)
+  const [supplier, setSupplier] = useState(() => !!sessionStorage.getItem(pendingSupplier))
+  const reminders = report?.current_supplier_reminders
   const [credit, setCredit] = useState(() => !!sessionStorage.getItem(pendingCollection))
   const [revision, setRevision] = useState(0)
   const [selected, setSelected] = useState<number>()
@@ -149,6 +153,14 @@ export function Finance() {
     </div>
     <button className="mb-4 rounded-xl border px-4 py-3 font-bold text-brand" aria-expanded={credit}
       onClick={() => setCredit(!credit)}>{credit ? 'Tutup bon pelanggan' : 'Bon pelanggan'}</button>
+    <button className="mb-4 ml-1 rounded-xl border px-3 py-3 font-bold text-brand" aria-expanded={supplier}
+      onClick={() => setSupplier(!supplier)}>{supplier ? 'Tutup utang pemasok' : 'Utang pemasok'}</button>
+    {reminders && (reminders.overdue + reminders.today + reminders.upcoming > 0) &&
+      <button className="mb-4 block w-full rounded-xl bg-blush p-4 text-left text-sm text-brand" onClick={() => setSupplier(true)}>
+        <strong className="block">Pengingat pemasok saat ini · WIB</strong>
+        {reminders.overdue} terlambat · {reminders.today} hari ini · {reminders.upcoming} dalam 7 hari
+      </button>}
+    {supplier && <Credit supplier saved={() => setRevision(r => r + 1)}/>}
     {credit && <Credit saved={() => setRevision(r => r + 1)}/>}
     <div className="mb-5 flex flex-wrap items-center gap-3">
       <label className="!flex flex-wrap items-center">Tanggal laporan (WIB)
@@ -161,6 +173,16 @@ export function Finance() {
     {!day ? <p>Pilih tanggal laporan.</p> : failed ? <p role="alert" className="paper">Laporan gagal dimuat. <button className="underline" onClick={() => setRevision(r => r + 1)}>Coba lagi</button></p>
       : !report ? <p>Memuat laporan…</p> : <>
         <Summary report={report}/>
+        {report.purchase_cash != null && <section className="paper mt-5 grid gap-3 text-sm sm:grid-cols-2">
+          <div><h2 className="mb-2 font-bold">Barang masuk</h2>
+            <p>Tunai termasuk uang muka {money(report.purchase_cash)}</p>
+            <p>Utang baru {money(report.new_payables)}</p>
+          </div>
+          <div><h2 className="mb-2 font-bold">Pembayaran utang pemasok</h2>
+            <p>Tunai {money(report.supplier_cash)}</p>
+            <p>Transfer {money(report.supplier_transfer)}</p>
+          </div>
+        </section>}
         {report.cash_sales != null && <section className="paper mt-5 grid gap-4 text-sm sm:grid-cols-2">
           <div><h2 className="mb-2 font-bold">Pembayaran saat penjualan</h2>
             <p>Tunai setelah kembalian {money(report.cash_sales)}</p>
