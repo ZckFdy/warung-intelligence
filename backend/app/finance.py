@@ -75,6 +75,28 @@ def daily_report(response: Response, date: str = Query(pattern=r"^\d{4}-\d{2}-\d
                        coalesce(sum(amount) FILTER (WHERE method = 'transfer'), 0) AS transfer
                 FROM repayments WHERE occurred_at >= :start_at AND occurred_at < :end_at
             """), dict(bounds)).one()
+            reminders = db.execute(text("""
+                WITH open_bills AS (
+                    SELECT p.due_on - (now() AT TIME ZONE 'Asia/Jakarta')::date AS days
+                    FROM purchases p LEFT JOIN supplier_payments sp ON sp.purchase_id = p.id
+                    WHERE p.due_on IS NOT NULL GROUP BY p.id
+                    HAVING p.total - p.advance > coalesce(sum(sp.amount), 0)
+                )
+                SELECT count(*) FILTER (WHERE days < 0) AS overdue,
+                       count(*) FILTER (WHERE days = 0) AS today,
+                       count(*) FILTER (WHERE days BETWEEN 1 AND 7) AS upcoming
+                FROM open_bills
+            """)).mappings().one()
+            purchases = db.execute(text("""
+                SELECT coalesce(sum(CASE WHEN due_on IS NULL THEN total ELSE advance END), 0) AS upfront,
+                       coalesce(sum(total - advance) FILTER (WHERE due_on IS NOT NULL), 0) AS debt
+                FROM purchases WHERE occurred_at >= :start_at AND occurred_at < :end_at
+            """), dict(bounds)).one()
+            supplier_paid = db.execute(text("""
+                SELECT coalesce(sum(amount) FILTER (WHERE method = 'cash'), 0) AS cash,
+                       coalesce(sum(amount) FILTER (WHERE method = 'transfer'), 0) AS transfer
+                FROM supplier_payments WHERE occurred_at >= :start_at AND occurred_at < :end_at
+            """), dict(bounds)).one()
             expenses = [dict(row) for row in db.execute(text("""
                 SELECT id, category, amount, note, occurred_at FROM expenses
                 WHERE occurred_at >= :start_at AND occurred_at < :end_at
@@ -88,6 +110,9 @@ def daily_report(response: Response, date: str = Query(pattern=r"^\d{4}-\d{2}-\d
     costs = sum(e["amount"] for e in expenses)
     return {
         "date": day, "timezone": "Asia/Jakarta", "sales": sales, "expenses": expenses,
+        "current_supplier_reminders": dict(reminders),
+        "purchase_cash": int(purchases.upfront), "new_payables": int(purchases.debt),
+        "supplier_cash": int(supplier_paid.cash), "supplier_transfer": int(supplier_paid.transfer),
         "cash_sales": sum(s["total"] - s["credit"] - s["transfer"] for s in sales),
         "transfer_sales": sum(s["transfer"] for s in sales),
         "credit_sales": sum(s["credit"] for s in sales),

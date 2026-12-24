@@ -1,4 +1,4 @@
-"""Record one cash purchase and all stock changes in one transaction."""
+"""Record one purchase and all stock changes in one transaction."""
 from datetime import date, timedelta, timezone
 from typing import Literal
 from decimal import Decimal, ROUND_HALF_UP, localcontext
@@ -42,6 +42,8 @@ class Purchase(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     supplier_id: int = Field(gt=0, le=2**63 - 1)
     items: list[Line] = Field(min_length=1)
+    due_on: str | None = Field(None, pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+    advance: int | None = Field(None, ge=0, le=MAX_RUPIAH)
 
     @property
     def total(self):
@@ -51,6 +53,12 @@ class Purchase(BaseModel):
     def check_items(self):
         if len({item.product_id for item in self.items}) != len(self.items):
             raise ValueError("Duplicate product")
+        if self.due_on:
+            date.fromisoformat(self.due_on)
+            if (self.advance or 0) >= self.total:
+                raise ValueError("No outstanding balance")
+        elif self.advance is not None:
+            raise ValueError("Due date required")
         if self.total > MAX_RUPIAH:
             raise ValueError("Total too large")
         return self
@@ -58,7 +66,7 @@ class Purchase(BaseModel):
 
 def receipt(db, purchase_id):
     header = db.execute(text("""
-        SELECT id, number, supplier_id, supplier_name, occurred_at, total
+        SELECT id, number, supplier_id, supplier_name, occurred_at, total, due_on, advance
         FROM purchases WHERE id = :id
     """), {"id": purchase_id}).mappings().first()
     if not header:
@@ -95,11 +103,14 @@ def register(db, key, purchase):
     if len(balances) != len(purchase.items):
         raise Rejected(404, "PRODUCT_NOT_FOUND", "Barang atau saldo tidak ditemukan.")
 
+    due = date.fromisoformat(purchase.due_on) if purchase.due_on else None
+    if due and due < db.scalar(text("SELECT (now() AT TIME ZONE 'Asia/Jakarta')::date")):
+        raise Rejected(422, "INVALID_DUE", "Tanggal jatuh tempo sudah lewat.")
     purchase_id, occurred_at = db.execute(text("""
-        INSERT INTO purchases (number, supplier_id, supplier_name, total, request_id)
-        VALUES (:number, :supplier, :name, :total, :request) RETURNING id, occurred_at
+        INSERT INTO purchases (number, supplier_id, supplier_name, total, request_id, due_on, advance)
+        VALUES (:number, :supplier, :name, :total, :request, :due, :advance) RETURNING id, occurred_at
     """), dict(number=f"BM-{request_id:06d}", supplier=purchase.supplier_id,
-               name=supplier, total=purchase.total, request=request_id)).one()
+               due=due, advance=purchase.advance or 0, name=supplier, total=purchase.total, request=request_id)).one()
 
     for line in purchase.items:
         stock = balances[line.product_id]
