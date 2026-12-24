@@ -2,7 +2,7 @@
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**Current status** — The React app manages a searchable catalog, cash purchases, stock history and cash checkout with receipts. Daily reports are planned.
+**Current status** — The React app manages a searchable catalog, cash purchases, stock history, cash checkout, operating expenses and daily reports with receipt links.
 
 ## Run the backend locally
 
@@ -45,7 +45,9 @@ Revision `0001_catalog` creates products, stock balances and suppliers. Revision
 
 Revision `0003_sales` adds sales and receipt lines, and extends stock movements to include outgoing quantities. It preserves existing purchase history. Downgrading this revision is blocked if sales exist to avoid losing their inventory history.
 
-After upgrading, run [grant_catalog.sql](backend/grant_catalog.sql), [grant_purchases.sql](backend/grant_purchases.sql) and [grant_sales.sql](backend/grant_sales.sql) in order as the table owner on the same database. Replace `warung_app` in the scripts if your application login has a different name. Repeat this step if you drop and recreate the tables.
+Revision `0004_expenses` adds operating expenses. Downgrading this revision is blocked when expense records exist.
+
+After upgrading, run [grant_catalog.sql](backend/grant_catalog.sql), [grant_purchases.sql](backend/grant_purchases.sql), [grant_sales.sql](backend/grant_sales.sql) and [grant_finance.sql](backend/grant_finance.sql) in order as the table owner on the same database. Replace `warung_app` in the scripts if your application login has a different name. Repeat this step if you drop and recreate the tables.
 
 For integration tests, set `TEST_POSTGRES_URL` in the test shell to a local PostgreSQL URI with permission to create databases. Run `.\.venv\Scripts\python.exe -m pytest -q`. Each integration test creates and removes its own randomly named database. Without this variable, pytest skips the database tests. Downgrading the catalog in a real database drops its tables and data.
 
@@ -55,6 +57,7 @@ For integration tests, set `TEST_POSTGRES_URL` in the test shell to a local Post
 |---|---|
 | `POST /api/v1/products` | Register a product and its zero balance in one transaction. |
 | `GET /api/v1/products?q=mi&status=habis` | Search by code or name and optionally filter by stock status. |
+| `PATCH /api/v1/products/{id}` | Update the sale price or stock threshold. Existing sale lines keep their original prices and costs. |
 | `POST /api/v1/suppliers` | Save a supplier with a required `name` and an optional `note`. |
 | `GET /api/v1/suppliers?q=jaya` | Search suppliers by name. |
 
@@ -119,6 +122,19 @@ The receipt shows IDR 10,500 in sales and IDR 4,500 in change. Seven units remai
 | 422 | Correct input or payment. An underpayment returns the shortfall. |
 | Lost response or 503 | Use **Kirim ulang** in the same tab, including after reload. Check movement history before starting over if the tab was closed. |
 
+## Operating expenses and daily results
+
+Open [Keuangan](http://127.0.0.1:5173/#keuangan) and choose a date in Jakarta time. Select a sale to view the original receipt. Empty dates show zero and empty lists. A failed request displays a retry action.
+
+Use **Catat pengeluaran** to record a positive amount in whole rupiah. The server timestamps each expense at creation, regardless of the report date on screen. After a lost response, use **Kirim ulang** in the same browser tab to recover the original entry. If the tab was closed, check the expense list before submitting again.
+
+| Endpoint | Behavior |
+|---|---|
+| `POST /api/v1/expenses` | Send a unique `Idempotency-Key` header and a body such as `{"category":"Transportasi","amount":1000}`. The optional `note` accepts up to 500 characters. Identical retries return 200 and conflicting keys return 409. |
+| `GET /api/v1/reports/daily?date=2026-12-27` | Returns sales, expenses and daily totals from midnight inclusive to the next midnight exclusive in Asia/Jakarta. |
+
+Revenue uses each sale total once. Gross profit subtracts the historical cost of goods sold (COGS) from revenue. The operating result subtracts operating expenses from gross profit. Inventory purchases enter the calculation through the cost of units sold. The result is a local operating estimate and excludes taxes and other accounting adjustments.
+
 ## Run the frontend
 
 Keep the backend running. Open a second PowerShell terminal at the repository root with Node.js 22.12+ and npm installed.
@@ -181,7 +197,7 @@ The first milestone covers the local checkout flow and its tests. Forecasting st
 
 ## The first demo
 
-A shop owner receives ten packs of instant noodles at IDR 2,500 each and sells three at IDR 3,500 each. The planned dashboard should show seven packs left, IDR 10,500 in revenue and IDR 3,000 in gross profit. An operating expense of IDR 1,000 should bring the estimated operating result to IDR 2,000.
+A shop owner receives ten packs of instant noodles at IDR 2,500 each and sells three at IDR 3,500 each. The catalog shows seven packs left. The daily report shows IDR 10,500 in revenue, IDR 7,500 in COGS and IDR 3,000 in gross profit. An operating expense of IDR 1,000 brings the estimated operating result to IDR 2,000. Changing the catalog price to IDR 4,000 leaves the receipt and report unchanged.
 
 The checkout should reject an attempt to sell eight more packs without changing the receipt history or remaining stock.
 

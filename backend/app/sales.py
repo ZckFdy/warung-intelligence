@@ -55,7 +55,7 @@ def register(db, key, sale):
     rows = db.execute(text("""
         SELECT p.id, p.code, p.name, p.unit, p.sale_price, b.quantity, b.average_cost
         FROM products p JOIN stock_balances b ON b.product_id = p.id
-        WHERE p.id = ANY(:ids) ORDER BY p.id FOR UPDATE OF b
+        WHERE p.id = ANY(:ids) ORDER BY p.id FOR UPDATE OF b FOR SHARE OF p
     """), {"ids": [line.product_id for line in sale.items]})
     products = {row.id: row for row in rows}
     total = 0

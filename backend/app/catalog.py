@@ -4,11 +4,12 @@ from typing import Literal
 
 from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.products import database
+from app.transactions import MAX_RUPIAH
 
 router = APIRouter()
 
@@ -33,6 +34,36 @@ def unavailable():
         "code": "CATALOG_UNAVAILABLE",
         "message": "Katalog tidak tersedia. Periksa koneksi database.",
     })
+
+
+class ProductUpdate(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    sale_price: int | None = Field(default=None, gt=0, le=MAX_RUPIAH)
+    minimum_stock: int | None = Field(default=None, ge=0, le=2**31 - 1)
+
+    @model_validator(mode="after")
+    def require_values(self):
+        if not self.model_fields_set or None in self.model_dump(exclude_unset=True).values():
+            raise ValueError("Provide a price or stock threshold")
+        return self
+
+
+@router.patch("/products/{product_id}", tags=["Products"])
+def update_product(product_id: int, change: ProductUpdate):
+    try:
+        with catalog_connection() as db:
+            row = db.execute(text("""
+                UPDATE products SET sale_price = coalesce(:sale_price, sale_price),
+                                    minimum_stock = coalesce(:minimum_stock, minimum_stock)
+                WHERE id = :id RETURNING id, name, sale_price, minimum_stock
+            """), {"id": product_id, **change.model_dump()}).mappings().first()
+            if row is None:
+                return JSONResponse(status_code=404, content={
+                    "code": "PRODUCT_NOT_FOUND", "message": "Barang tidak ditemukan.",
+                })
+            return dict(row)
+    except SQLAlchemyError:
+        return unavailable()
 
 
 @router.post("/suppliers", tags=["Suppliers"], status_code=201)

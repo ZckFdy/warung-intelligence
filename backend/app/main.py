@@ -11,6 +11,7 @@ from app.products import router
 from app.catalog import router as catalog_router
 from app.purchases import router as purchase_router
 from app.sales import router as sales_router
+from app.finance import router as finance_router
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 app = FastAPI(title="Warung Intelligence")
@@ -18,6 +19,7 @@ app.include_router(router, prefix="/api/v1")
 app.include_router(catalog_router, prefix="/api/v1")
 app.include_router(purchase_router, prefix="/api/v1")
 app.include_router(sales_router, prefix="/api/v1")
+app.include_router(finance_router, prefix="/api/v1")
 
 
 @app.exception_handler(RequestValidationError)

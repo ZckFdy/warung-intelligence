@@ -12,8 +12,8 @@ type Listing = { items: (Product | Supplier)[]; total: number; limit: number }
 const rupiah = new Intl.NumberFormat('id-ID')
 const labels = { products: 'barang', suppliers: 'pemasok' }
 
-function EntryForm({ kind, close, saved }: {
-  kind: Kind; close: () => void; saved: (name: string) => void
+function EntryForm({ kind, close, saved, editing }: {
+  kind: Kind; editing?: Product; close: () => void; saved: (name: string) => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [error, setError] = useState('')
@@ -26,15 +26,17 @@ function EntryForm({ kind, close, saved }: {
     if (busy) return
     const form = event.currentTarget
     const fields = Object.fromEntries(new FormData(form))
-    const payload = product ? {
+    const payload = editing ? {
+      sale_price: Number(fields.sale_price), minimum_stock: Number(fields.minimum_stock),
+    } : product ? {
       ...fields, sale_price: Number(fields.sale_price), minimum_stock: Number(fields.minimum_stock),
       category: fields.category || null,
     } : { ...fields, note: fields.note || null }
     setBusy(true)
     setError('')
     try {
-      const response = await fetch('/api/v1/' + kind, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+      const response = await fetch('/api/v1/' + kind + (editing ? '/' + editing.id : ''), {
+        method: editing ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload), signal: AbortSignal.timeout(10000),
       })
       const data = await response.json()
@@ -54,22 +56,22 @@ function EntryForm({ kind, close, saved }: {
   return <dialog ref={dialog} aria-labelledby="entry-title" onCancel={e => busy ? e.preventDefault() : close()}>
     <form onSubmit={submit}>
       <div className="flex items-center justify-between">
-        <h2 id="entry-title" className="text-xl font-extrabold">Tambah {labels[kind]}</h2>
+        <h2 id="entry-title" className="text-xl font-extrabold">{editing ? 'Ubah ' + editing.name : 'Tambah ' + labels[kind]}</h2>
         <button type="button" aria-label="Tutup" disabled={busy} onClick={close}><X size={21}/></button>
       </div>
       <fieldset disabled={busy} className="my-6 grid gap-4">
-        {product && <label>Kode barang<input required name="code" placeholder="MI01" pattern=".*\S.*"/></label>}
-        <label>Nama {labels[kind]}<input required name="name" pattern=".*\S.*" placeholder={product ? 'Mi Instan' : 'Toko Jaya'}/></label>
+        {product && !editing && <label>Kode barang<input required name="code" placeholder="MI01" pattern=".*\S.*"/></label>}
+        {!editing && <label>Nama {labels[kind]}<input required name="name" pattern=".*\S.*" placeholder={product ? 'Mi Instan' : 'Toko Jaya'}/></label>}
         {product ? <>
-          <div className="grid grid-cols-2 gap-3">
+          {!editing && <div className="grid grid-cols-2 gap-3">
             <label>Kategori (opsional)<input name="category" placeholder="Makanan"/></label>
             <label>Satuan<input required name="unit" pattern=".*\S.*" placeholder="bungkus"/></label>
-          </div>
+          </div>}
           <div className="grid grid-cols-2 gap-3">
-            <label>Harga jual (Rp)<input required type="number" name="sale_price" min="1" max="9007199254740991" placeholder="3500"/></label>
-            <label>Stok minimum<input required type="number" name="minimum_stock" min="0" max="2147483647" defaultValue="0"/></label>
+            <label>Harga jual (Rp)<input required type="number" name="sale_price" min="1" max="9007199254740991" placeholder="3500" defaultValue={editing?.sale_price}/></label>
+            <label>Stok minimum<input required type="number" name="minimum_stock" min="0" max="2147483647" defaultValue={editing?.minimum_stock ?? 0}/></label>
           </div>
-          <p className="rounded-xl bg-[#edf6f1] p-3 text-sm">Stok awal 0. Stok bertambah saat barang masuk dicatat.</p>
+          <p className="rounded-xl bg-[#edf6f1] p-3 text-sm">{editing ? 'Harga baru berlaku untuk penjualan berikutnya. Struk lama tetap sama.' : 'Stok awal 0. Stok bertambah saat barang masuk dicatat.'}</p>
         </> : <label>Catatan (opsional)<textarea name="note" rows={3}/></label>}
       </fieldset>
       {error && <p role="alert" className="mb-4 text-sm text-red-800">{error}</p>}
@@ -88,6 +90,7 @@ export function Catalog() {
   const [page, setPage] = useState(1)
   const [result, setResult] = useState<Listing>()
   const [failure, setFailure] = useState(false)
+  const [editing, setEditing] = useState<Product>()
   const [adding, setAdding] = useState(false)
   const [selected, setSelected] = useState<Product>()
   const [notice, setNotice] = useState('')
@@ -159,7 +162,7 @@ export function Catalog() {
                 {'code' in item ? <>
                   <td><strong>{item.name}</strong><div className="mt-1 text-xs text-slate-500">{item.code}{item.category && ' · ' + item.category}</div>
                     <button className="mt-2 text-emerald-800 underline" onClick={() => setSelected(item)}>Riwayat stok</button></td>
-                  <td>Rp{rupiah.format(item.sale_price)}</td><td>{item.quantity} {item.unit}</td><td>{item.minimum_stock}</td>
+                  <td>Rp{rupiah.format(item.sale_price)}<button className="mt-1 block text-emerald-800 underline" onClick={() => setEditing(item)}>Ubah harga</button></td><td>{item.quantity} {item.unit}</td><td>{item.minimum_stock}</td>
                   <td><span className={'stock ' + item.status}>{item.status}</span></td>
                 </> : <><td><strong>{item.name}</strong></td><td className="whitespace-pre-wrap">{item.note || '—'}</td></>}
               </tr>)}</tbody>
@@ -176,6 +179,9 @@ export function Catalog() {
         </>}
     </section>
     {selected && <Movements product={selected} close={() => setSelected(undefined)}/>}
+    {editing && <EntryForm kind="products" editing={editing} close={() => setEditing(undefined)} saved={name => {
+      setEditing(undefined); setNotice(name + ' berhasil diperbarui.'); setRevision(r => r + 1)
+    }}/>}
     {adding && <EntryForm kind={kind} close={() => setAdding(false)} saved={name => {
       setAdding(false); resetFilters(); setNotice(name + ' berhasil disimpan.'); setRevision(r => r + 1)
     }}/>}
