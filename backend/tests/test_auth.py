@@ -27,6 +27,35 @@ def accounts(empty_database, monkeypatch):
         yield client, password, empty_database
 
 
+def test_store_and_password(accounts):
+    client, password, uri = accounts
+    settings = dict(name="Lisma Jaya SRC", address="Jalan Uji", contact="0800", footer="Sampai jumpa")
+    assert client.get(api+"/store").status_code == 401
+    for role in ("owner", "helper"):
+        assert client.post(auth+"/login", json=dict(role=role, password=password)).status_code == 200
+        if role == "owner":
+            assert not client.get(api+"/store").json()["confirmed"]
+            assert client.put(api+"/store", json=dict(settings, name=" ")).status_code == 422
+            assert client.put(api+"/store", json=dict(settings, footer="bad\nname")).status_code == 422
+            assert client.put(api+"/store", json=settings).status_code == 200
+            assert client.get(api+"/readiness").json()["accounts"] == 2
+        else:
+            assert client.put(api+"/store", json=settings).status_code == 403
+            assert client.get(api+"/readiness").status_code == 403
+        assert client.get(api+"/store").json() == dict(settings, confirmed=True)
+        with TestClient(app, headers=headers) as other:
+            assert other.post(auth+"/login", json=dict(role=role, password=password)).status_code == 200
+            update = dict(current=password, replacement=secrets.token_urlsafe(20))
+            for invalid in (dict(role="owner"), dict(replacement=password), dict(replacement="short")):
+                assert client.post(auth+"/password", json={**update, **invalid}).status_code == 422
+            assert client.post(auth+"/password", json=dict(update, current="wrong")).status_code == 403
+            assert client.post(auth+"/password", json=update).status_code == 200
+            assert client.get(auth+"/session").status_code == 401
+            assert other.get(auth+"/session").status_code == 401
+            assert client.post(auth+"/login", json=dict(role=role, password=password)).status_code == 401
+            assert client.post(auth+"/login", json=dict(role=role, password=update["replacement"])).status_code == 200
+
+
 def test_mode_mismatch(accounts):
     client, password, uri = accounts
     data = dict(role="owner", password=password)
