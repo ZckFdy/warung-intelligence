@@ -33,8 +33,48 @@ def test_restart(empty_database, monkeypatch):
     password = secrets.token_urlsafe(24)
     with psycopg.connect(empty_database) as db:
         set_password(db, "owner", password)
+    run_browser(password, ("checkout", "reopen"))
+
+
+def test_bulk_mobile(empty_database, monkeypatch):
+    from time import perf_counter
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from test_excel import fixture
+
+    command.upgrade(Config(str(ROOT / "backend/alembic.ini")), "head")
+    monkeypatch.setenv("DATABASE_URL", empty_database)
+    password = secrets.token_urlsafe(24)
+    with psycopg.connect(empty_database) as db:
+        set_password(db, "owner", password)
+    codes = [f"AU{i:05}" for i in range(5000)]
+    with TestClient(app, headers={"X-Lismatrix": "1"}) as client:
+        assert client.post("/api/v1/auth/login", json=dict(role="owner", password=password)).status_code == 200
+        for opening in (False, True):
+            rows = [[code, 4, 6, 2500] if opening else
+                    [code, "Uji " + code, "pcs", 3500, "00" + str(i).zfill(8)] for i, code in enumerate(codes)]
+            content = fixture(*rows, opening=opening)
+            url = "/api/v1/catalog/import?opening=" + str(opening).lower()
+            for save in (False, True):
+                start = perf_counter()
+                response = client.post(url + "&save=" + str(save).lower(), content=content)
+                print(f"opening={opening} save={save} seconds={perf_counter()-start:.3f}")
+                assert response.status_code == 200
+                result = response.json()
+                assert result["count"] == 5000 and result["saved"] == save
+                if opening:
+                    assert result["amount"] == 125000000
+            assert client.post(url + "&save=true", content=content).status_code == 409
+        assert client.get("/api/v1/products").json()["total"] == 5000
+    run_browser(password, ("mobile",))
+    with psycopg.connect(empty_database) as db:
+        assert db.execute("SELECT count(*),sum(quantity) FROM stock_balances").fetchone() == (5000,49999)
+        assert db.execute("SELECT count(*),sum(subtotal),sum(cogs) FROM sale_items").fetchone() == (1,3500,2500)
+
+
+def run_browser(password, phases):
     ctx = multiprocessing.get_context("spawn")
-    for phase in ("checkout", "reopen"):
+    for phase in phases:
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             # Queue the first request until the child starts accepting connections.

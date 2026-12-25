@@ -4,6 +4,10 @@ An Indonesian retail app for a family shop. Track shelf and warehouse stock, sel
 
 Sign in as Pemilik after [account setup](#local-accounts). The [local dashboard](http://127.0.0.1:5173/) reads the training database. The [practice dashboard](http://127.0.0.1:5173/#simulasi) uses separate synthetic scenarios and a December 31 stock snapshot.
 
+## H31 operational readiness
+
+See [the Indonesian audit and device checklist](docs/H31.md). Run `python readiness.py` from the backend for read-only checks. Use `python recovery.py drill practice` or `python recovery.py drill main` for an encrypted backup and temporary restore check. For Android trials use `.\tools\android-usb.ps1 -Practice` and port 5122.
+
 ## H30 practice scenarios and reserved forecast tests
 
 Open [Pola belanja](http://127.0.0.1:5122/#keranjang) and [Evaluasi ML](http://127.0.0.1:5122/#ml) as the practice owner. See [the H30 experiment](simulation/H30.md) for the assumptions, results and limitations. The practice database is separate from the static simulation and main database.
@@ -170,7 +174,7 @@ Assumptions include six packs for wholesale pricing, 80% cash probability, trans
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**Local demo · H30** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
+**Local demo · H31** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
 
 [Three-minute walkthrough and verification results](docs/demo.md) · [Synthetic forecasting experiment](ml/README.md)
 
