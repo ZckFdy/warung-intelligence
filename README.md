@@ -4,6 +4,14 @@ An Indonesian retail app for a family shop. Track shelf and warehouse stock, sel
 
 Sign in as Pemilik after [account setup](#local-accounts). The [local dashboard](http://127.0.0.1:5173/) reads the training database. The [practice dashboard](http://127.0.0.1:5173/#simulasi) uses separate synthetic scenarios and a December 31 stock snapshot.
 
+## H30 practice scenarios and reserved forecast tests
+
+Open [Pola belanja](http://127.0.0.1:5122/#keranjang) and [Evaluasi ML](http://127.0.0.1:5122/#ml) as the practice owner. See [the H30 experiment](simulation/H30.md) for the assumptions, results and limitations. The practice database is separate from the static simulation and main database.
+
+From `backend`, use the existing local cluster and virtual environment described under H22. Stop the practice API before switching. Run `python practice.py create` once and enter the two practice passwords. This creates only a new `lismatrix_practice_h30` database and refuses an existing database. After verification, the ignored `.local/h30-active` marker selects H30 for the next practice API launch, practice backups and scheduled reports. Start `python practice.py serve` and sign in again. H30 snapshots go to `.local/evaluations/practice-h30`. To return to an existing H22 instance, stop the practice server, rename the marker to `h30-inactive` and restart. Restore its original filename to switch back. Neither database is dropped.
+
+Run `python benchmark_practice.py` for the seeded H30 forecasts or add `--compare` if H22 also exists. The benchmark reads only seeded synthetic sales through the last completed day with generated receipts. It excludes manually entered transactions and subsequent adjustments. Live dashboard results can differ as the calendar advances or transactions are corrected.
+
 ## H29 market basket analysis
 
 Open [Pola belanja in practice](http://127.0.0.1:5122/#keranjang) from Dashboard or Laba produk as owner. The read-only endpoint `GET /api/v1/baskets` takes `days` (7, 30, 90 or 180 including today in Jakarta), `minimum` (joint receipt count, default 5), `order` (count, lift or forward), `q` and `page`.
@@ -95,7 +103,7 @@ Replace the placeholder with the exact filename printed by backup. Dumps in back
 
 The [practice shop](http://127.0.0.1:5122/) runs separately from the [main catalog](http://127.0.0.1:5173/#katalog). Look for **LATIHAN** before experimenting. The practice server uses a dedicated PostgreSQL database and a separate session cookie. Practice data persists after restart. Use fictional records only.
 
-After normal local setup, use the same loopback PostgreSQL cluster for the admin, migration and application URLs. Put the database creator URL in backend/.local/admin.env as ADMIN_DATABASE_URL. Use the backend virtual environment with the current requirements. From backend run `python practice.py create` once and enter two practice passwords. The command refuses an existing lismatrix_practice_h22 database. It seeds 5,000 synthetic products, six suppliers, purchase lots with varying prices, daily expenses and 30 sales per day for the previous 365 complete Jakarta days. It checks product balances against lots and movements, and receipts against line totals. Today starts empty. Transactions are fictional, including brand examples.
+After normal local setup, use the same loopback PostgreSQL cluster for the admin, migration and application URLs. Put the database creator URL in backend/.local/admin.env as ADMIN_DATABASE_URL. Use the backend virtual environment with the current requirements. From backend run `python practice.py create` once and enter two practice passwords. The original H22 database used 30 sales per day. New installations create H30 with 5,000 synthetic products, six suppliers, purchase lots with varying prices, daily expenses and an average of 30 sales per day for the previous 365 complete Jakarta days. It checks product balances against lots and movements, and receipts against line totals. Today starts empty. Transactions are fictional, including brand examples.
 
 Start `python practice.py serve` from backend and `npm run dev -- --mode practice` from frontend in separate terminals. Keep the API on 8022 and Vite on 5122. The original app still uses 8000 and 5173. No new migration is needed.
 
@@ -162,7 +170,7 @@ Assumptions include six packs for wholesale pricing, 80% cash probability, trans
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**Local demo · H29** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
+**Local demo · H30** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
 
 [Three-minute walkthrough and verification results](docs/demo.md) · [Synthetic forecasting experiment](ml/README.md)
 
