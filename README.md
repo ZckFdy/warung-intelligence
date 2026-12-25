@@ -4,6 +4,14 @@ An Indonesian retail app for a family shop. Track shelf and warehouse stock, sel
 
 Sign in as Pemilik after [account setup](#local-accounts). The [local dashboard](http://127.0.0.1:5173/) reads the training database. The [practice dashboard](http://127.0.0.1:5173/#simulasi) uses separate synthetic scenarios and a December 31 stock snapshot.
 
+## H29 market basket analysis
+
+Open [Pola belanja in practice](http://127.0.0.1:5122/#keranjang) from Dashboard or Laba produk as owner. The read-only endpoint `GET /api/v1/baskets` takes `days` (7, 30, 90 or 180 including today in Jakarta), `minimum` (joint receipt count, default 5), `order` (count, lift or forward), `q` and `page`.
+
+Two-item Apriori first removes products below the minimum receipt count, then counts unordered pairs of distinct products per receipt. Voids, full reversals and fully returned lines are removed retrospectively. Any remaining quantity counts once. All nonempty receipts, including single-product receipts, form the denominator. Search filters the pairs after counting and puts a matching product first. Otherwise the higher-confidence direction comes first.
+
+Support is the joint count divided by all receipts. Confidence A to B is the joint count divided by the number containing A. Lift divides that confidence by B's receipt share. Sparse pairs can have high lift by chance. Check the sample size, margin and availability before testing shelf changes or promotions. No prices or inventory are changed.
+
 ## H28 product profitability
 
 Open [Laba produk in practice](http://127.0.0.1:5122/#laba) from Dashboard or Keuangan as the owner. The read-only endpoint `GET /api/v1/profit` accepts `days` (1, 7, 30 or 90 including today in Jakarta), `threshold` (0–100, default 10), `group`, `q` and `page`. Filtering affects the list only.
@@ -154,7 +162,7 @@ Assumptions include six packs for wholesale pricing, 80% cash probability, trans
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**Local demo · H28** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
+**Local demo · H29** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
 
 [Three-minute walkthrough and verification results](docs/demo.md) · [Synthetic forecasting experiment](ml/README.md)
 

@@ -9,6 +9,7 @@ import { Restock } from './Restock'
 import { Dashboard } from './Overview'
 import { Dashboard as Simulation } from './Dashboard'
 import { Cashier } from './Cashier'
+import { Baskets } from './Baskets'
 import { Profit } from './Profit'
 import { Finance } from './Finance'
 import { Receiving } from './Receiving'
@@ -57,7 +58,8 @@ function App({ role }: { role: Role }) {
   const ml = route === '#ml'
   const restock = route === '#restock'
   const simulation = route === '#simulasi'
-  const dashboard = !route || route === '#dashboard' || simulation || restock || ml
+  const baskets = route === '#keranjang'
+  const dashboard = !route || route === '#dashboard' || simulation || restock || ml || baskets
   const catalog = route === '#katalog'
   const profit = route === '#laba'
   const finance = route === '#keuangan'
@@ -68,8 +70,8 @@ function App({ role }: { role: Role }) {
     return () => window.removeEventListener('hashchange', navigate)
   }, [])
   useEffect(() => {
-    document.title = (profit ? 'Laba produk' : ml ? 'Evaluasi ML' : restock ? 'Rencana belanja' : dashboard ? 'Dashboard' : finance ? 'Keuangan' : cashier ? 'Kasir' : catalog ? 'Katalog' : receiving ? 'Barang masuk' : 'Status sistem') + ' · Lismatrix'
-  }, [dashboard, cashier, catalog, receiving, finance, restock, ml, profit])
+    document.title = (baskets ? 'Pola belanja' : profit ? 'Laba produk' : ml ? 'Evaluasi ML' : restock ? 'Rencana belanja' : dashboard ? 'Dashboard' : finance ? 'Keuangan' : cashier ? 'Kasir' : catalog ? 'Katalog' : receiving ? 'Barang masuk' : 'Status sistem') + ' · Lismatrix'
+  }, [dashboard, cashier, catalog, receiving, finance, restock, ml, profit, baskets])
   const [status, setStatus] = useState<Health | 'loading'>('loading')
   const [checked, setChecked] = useState('')
   const [busy, setBusy] = useState(false)
@@ -106,7 +108,7 @@ function App({ role }: { role: Role }) {
 
   return <div className="store-app">
     <Navigation role={role} route={dashboard ? 'dashboard' : profit ? 'keuangan' : route.slice(1)}/>
-    {profit ? <Profit/> : ml ? <Evaluation/> : restock ? <Restock/> : simulation ? <Simulation/> : dashboard ? <Dashboard/> : finance ? <Finance/> : cashier ? <Cashier role={role}/> : catalog ? <Catalog/> : receiving ? <Receiving/> : <main className="wrap py-9 sm:py-16">
+    {baskets ? <Baskets/> : profit ? <Profit/> : ml ? <Evaluation/> : restock ? <Restock/> : simulation ? <Simulation/> : dashboard ? <Dashboard/> : finance ? <Finance/> : cashier ? <Cashier role={role}/> : catalog ? <Catalog/> : receiving ? <Receiving/> : <main className="wrap py-9 sm:py-16">
       <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Status sistem</h1>
         <button onClick={refresh} disabled={busy} className="primary text-sm font-bold disabled:opacity-70">
