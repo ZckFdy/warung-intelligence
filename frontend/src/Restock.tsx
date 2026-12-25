@@ -110,7 +110,7 @@ export function Restock() {
   }
 
   return <main className="overview catalog supply">
-    <header className="db-line"><h1>Rencana belanja</h1><a href="#dashboard">Kembali ke dashboard</a></header>
+    <header className="db-line"><h1>Rencana belanja</h1><a href="#ml">Evaluasi ML</a><a href="#dashboard">Kembali ke dashboard</a></header>
     <p>Bandingkan prediksi untuk 7 atau 30 hari. Perhitungan ini tidak membuat pesanan.</p>
     <form className="supply-controls" onSubmit={calculate}>
       <label>Target stok (hari)<input name="horizon" type="number" required min="1" max="90" value={horizon} onChange={e => setHorizon(e.target.value)}/></label>
