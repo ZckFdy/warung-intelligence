@@ -5,6 +5,9 @@ from fastapi import APIRouter
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.baskets import analyze, basket_rows
+from app.profit import products
+from app.restock import plan
 from app.catalog import catalog_connection, unavailable
 from app.dashboard import daily_activity
 
@@ -56,5 +59,31 @@ def report():
     try:
         with catalog_connection() as db:
             return turnover(db, snapshot(db))
+    except SQLAlchemyError:
+        return unavailable()
+
+
+def recommendations(db, today):
+    _, items, _, _ = plan(db, 7, None, "rate", "daily", summary=True)
+    stats = products(db, today - timedelta(days=29), today)
+    urgent = [i for i in items if i["urgent"] and i["need"]]
+    idle = sorted((i for i in stats if i["idle"]), key=lambda i: (-i["capital"], i["code"]))
+    profitable = {i["code"] for i in stats if i["profit"] > 0 and i["qty"] > 0}
+    eligible = {i["code"] for i in items if i["code"] in profitable and i["shelf"] > 0
+                and not i["need"] and not i["at_risk"]}
+    rows = basket_rows(db, today - timedelta(days=89))
+    pairs = analyze(rows, 10, "", 1, "count", eligible=eligible)
+    keys = ("code", "name", "coverage", "buy", "pack_unit", "spend", "issue")
+    return dict(today=today, turnover=turnover(db, today),
+                urgent_count=len(urgent), urgent=[{k: i[k] for k in keys} for i in urgent[:5]],
+                idle_count=len(idle), idle_capital=sum(i["capital"] for i in idle), idle=idle[:5],
+                receipts=pairs["receipts"], pairs=pairs["items"][:3])
+
+
+@router.get("/intelligence")
+def intelligence():
+    try:
+        with catalog_connection() as db:
+            return recommendations(db, snapshot(db))
     except SQLAlchemyError:
         return unavailable()

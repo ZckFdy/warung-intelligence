@@ -253,3 +253,31 @@ def test_turnover_completed_days_and_weighted_stock(shop):
     assert data["turns"] == 0.5
     assert data["gross"] == 4000 and data["previous"] == 0
     assert data["end"] == str(today - timedelta(days=1))
+
+
+def test_owner_recommendations(shop):
+    uri, today = shop
+    path = "/api/v1/intelligence"
+    assert client.get(path).json()["urgent_count"] == 0
+    stock("DIAM")
+    with psycopg.connect(uri) as db:
+        db.execute("UPDATE purchases SET occurred_at = now() - interval '31 days'")
+    sell(stock("HABIS"), 10, "sold")
+    data = client.get(path).json()
+    assert data["urgent_count"] == 1 and data["urgent"][0]["code"] == "HABIS"
+    assert data["idle_count"] == 1 and data["idle"][0]["code"] == "DIAM"
+    assert data["idle_capital"] == 25000
+    assert not data["pairs"] and data["turnover"]["previous"] is None
+
+
+def test_promo_keeps_full_denominator_and_excludes_unavailable_products():
+    from app.baskets import analyze
+
+    rows = [(sale, pid, pid, pid) for sale in range(10) for pid in "ABC"]
+    args = (10, "", 1, "count")
+    assert not analyze(rows, *args, eligible={"A", "B"})["items"]  # lift = 1
+    rows.append((11, "D", "D", "D"))
+    result = analyze(rows, *args, eligible={"A", "B"})
+    assert result["total"] == 1
+    assert result["items"][0]["lift"] == pytest.approx(1.1)
+    assert result["items"][0]["support"] == pytest.approx(10/11)

@@ -136,7 +136,7 @@ def allocate(items, horizon, budget, strategy):
     return spent
 
 
-def plan(db, horizon, budget, method, strategy):
+def plan(db, horizon, budget, method, strategy, *, summary=False):
     today = db.scalar(text("SELECT current_date"))
     lots = {}
     for lot in db.execute(text("""
@@ -166,13 +166,14 @@ def plan(db, horizon, budget, method, strategy):
         LEFT JOIN opening_stock o ON o.product_id=p.id
     """), {"start": today - timedelta(days=WINDOW-1)})
     rows = rows.all()
-    estimates = forecasts(db, today, rows, horizon)
+    estimates = {} if summary and method == "rate" else forecasts(db, today, rows, horizon)
     items = [suggest(row, lots.get(row.id, []), today, horizon, estimates.get(row.id), method) for row in rows]
     items.sort(key=lambda r: (not r["need"], r["coverage"] is None, r["coverage"],
                               -r["active"], r["code"]))
-    prices = recent_prices(db)
-    for item in items:
-        compare_prices(item, prices.get(item["id"], {}))
+    if not summary:
+        prices = recent_prices(db)
+        for item in items:
+            compare_prices(item, prices.get(item["id"], {}))
     total = sum(i["cost"] or 0 for i in items)
     spent = allocate(items, horizon, budget, strategy)
     return today, items, total, spent
