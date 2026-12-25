@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { RefreshCw, ArrowUpRight, ArrowDownRight } from 'lucide-react'
+import { ArrowRight, RefreshCw, ArrowUpRight, ArrowDownRight } from 'lucide-react'
 import { money, read } from './shop'
 import './overview.css'
 
@@ -136,6 +136,8 @@ export function Dashboard() {
   return <main className="overview">
     <header className="db-line"><h1>Dashboard</h1><div className="db-line"><a href="#keranjang">Pola belanja</a><a href="#laba">Laba produk</a><a href="#ml">Evaluasi ML</a><a href="#simulasi">Buka simulasi</a>
       <a className="restock-link" href="#restock">Rencana belanja</a></div></header>
+    <a className="intel-link" href="#intelligence"><div><strong>Lismatrix Intelligence</strong>
+      <span>Prioritas stok hari ini, ide promo, dan perputaran modal</span></div><ArrowRight size={19}/></a>
     <div className="db-line db-tools">
       <div className="db-tabs">{(Object.keys(periods) as Period[]).map(k =>
         <button key={k} aria-pressed={period === k} onClick={() => setPeriod(k)}>{periods[k]}</button>)}</div>
