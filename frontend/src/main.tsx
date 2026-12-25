@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { CircleAlert, CircleCheck, Clock3, Database, RefreshCw, Server, Store, Boxes, ChartColumn, Wallet, Activity, Truck, ShoppingBasket } from 'lucide-react'
+import { releaseIware } from './iware'
 import { Setup } from './Setup'
 import { Catalog } from './Catalog'
 import { Session, Account, type Role } from './Session'
@@ -49,6 +50,7 @@ const messages = {
 }
 
 function App({ role }: { role: Role }) {
+  useEffect(() => () => releaseIware(), [])
   const [hash, setRoute] = useState(location.hash)
   const route = permitted(role, hash.slice(1)) ? hash : '#kasir'
   useEffect(() => {

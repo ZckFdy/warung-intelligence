@@ -67,7 +67,8 @@ def authorize(request: Request, response: Response):
         raise HTTPException(401, "Sesi berakhir.")
     check_write(request)
     role = row[0]
-    allowed = {("POST", "/api/v1/auth/password"), ("GET", "/api/v1/store"),
+    allowed = {("GET", "/api/v1/sales/latest"),
+               ("POST", "/api/v1/auth/password"), ("GET", "/api/v1/store"),
                ("GET", "/api/v1/products"), ("POST", "/api/v1/sales"),
                ("GET", "/api/v1/auth/session")}
     if role != "owner" and (request.method, request.url.path) not in allowed:

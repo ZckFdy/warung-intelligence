@@ -1,5 +1,6 @@
 import { packages } from './units'
-import { apiFetch } from './shop'
+import { enableIware, isAutomatic, isPrinting, releaseIware } from './iware'
+import { apiFetch, read } from './shop'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Banknote, CheckCircle2, Minus, Plus, RefreshCw, ShoppingBasket, Trash2 } from 'lucide-react'
 import { money } from './shop'
@@ -29,17 +30,47 @@ export function Cashier({ role }: { role: string }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [receipt, setReceipt] = useState<SaleReceipt>()
+  const [auto, setAuto] = useState(false)
+  const [connected, setConnected] = useState(isAutomatic)
+  const [printing, setPrinting] = useState(isPrinting)
+  const [connecting, setConnecting] = useState(false)
+  const [printerNote, setPrinterNote] = useState('')
+  const [copy, setCopy] = useState<SaleReceipt>()
+  const [looking, setLooking] = useState(false)
+  useEffect(() => {
+    const refresh = () => { setConnected(isAutomatic()); setPrinting(isPrinting()) }
+    window.addEventListener('iware-change', refresh)
+    return () => window.removeEventListener('iware-change', refresh)
+  }, [])
+  async function togglePrinter() {
+    setPrinterNote('')
+    if (connected) return releaseIware()
+    setConnecting(true)
+    try { await enableIware() }
+    catch { setPrinterNote('Cetak otomatis belum aktif. Pilih iWare yang menyala dan cek Bluetooth.') }
+    finally { setConnecting(false) }
+  }
+  async function latest() {
+    setLooking(true)
+    setPrinterNote('')
+    try {
+      const last = await read('sales/latest')
+      if (last) setCopy(last)
+      else setPrinterNote('Belum ada transaksi untuk akun ini.')
+    } catch { setPrinterNote('Struk terakhir gagal dimuat. Periksa koneksi.') }
+    finally { setLooking(false) }
+  }
   const basket = useRef<HTMLFormElement>(null)
   const [shortcut, setShortcut] = useState(false)
   useEffect(() => {
-    if (!basket.current || !cart.length || receipt) return
+    if (!basket.current || !cart.length || receipt || copy) return
     const observer = new IntersectionObserver(([entry]) => {
       setShortcut(entry.boundingClientRect.top > 0 && !entry.isIntersecting)
     }, { rootMargin: '0px 0px -125px' })
     observer.observe(basket.current)
     return () => observer.disconnect()
-  }, [cart.length, receipt])
-  const locked = busy || !!pending
+  }, [cart.length, receipt, copy])
+  const locked = busy || !!pending || looking || connecting
 
   useEffect(() => {
     const controller = new AbortController()
@@ -85,7 +116,7 @@ export function Cashier({ role }: { role: string }) {
 
   async function pay(event: FormEvent) {
     event.preventDefault()
-    if (busy || (!pending && !canPay)) return
+    if (busy || looking || connecting || printing || (!pending && !canPay)) return
     const attempt = pending ?? { key: crypto.randomUUID(), cart, cash, transfer, customer: bon ? customer.trim() : undefined }
     const items = attempt.cart.map(({ product, count }) => ({
       product_id: product.id, expected_price: price(product, count), quantity: count,
@@ -109,6 +140,7 @@ export function Cashier({ role }: { role: string }) {
       }
       setPending(null)
       if (response.ok) {
+        setAuto(response.status === 201 && !pending && isAutomatic() && !data.reversal && !data.partials?.length)
         setReceipt(data)
         setCart([])
         setCash(''); setTransfer(''); setBon(false); setCustomer('')
@@ -123,10 +155,16 @@ export function Cashier({ role }: { role: string }) {
     }
   }
 
+  if (copy) return <main className="wrap catalog max-w-xl py-10">
+    <h1 className="mb-3 text-xl font-bold">Cetak ulang · Struk terakhir akun ini</h1>
+    <SaleProof receipt={copy} copy/>
+    <button className="primary mt-5" disabled={printing} onClick={() => setCopy(undefined)}>Kembali ke kasir</button>
+  </main>
+
   if (receipt) return <main className="wrap catalog max-w-xl py-10">
     <p role="status" className="mb-4 flex gap-2 font-bold text-emerald-800"><CheckCircle2/>{receipt.reversal ? 'Struk telah dikoreksi' : receipt.credit ? 'Bon tersimpan' : 'Pembayaran berhasil'}</p>
-    <SaleProof receipt={receipt}/>
-    <button className="primary mt-5" onClick={() => {
+    <SaleProof receipt={receipt} auto={auto ? () => setAuto(false) : undefined}/>
+    <button disabled={printing || auto} className="primary mt-5" onClick={() => {
       setReceipt(undefined); search.setQuery(''); setReload(r => r + 1)
     }}>Transaksi baru</button>
   </main>
@@ -136,6 +174,19 @@ export function Cashier({ role }: { role: string }) {
       <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Kasir</h1>
       <button className="flex items-center gap-2 text-brand" disabled={locked}
         onClick={() => setReload(r => r + 1)}><RefreshCw size={16}/>Perbarui stok</button>
+    </div>
+    <div className="paper mb-4 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div><strong>iWare ZJ-5809</strong>
+          <p className={connected ? 'text-emerald-800' : 'text-slate-600'}>{printing ? 'Mengirim…' : connecting ? 'Menghubungkan…' : connected ? 'Terhubung · Cetak otomatis aktif' : 'Tidak terhubung · Cetak manual'}</p>
+        </div>
+        <button className="font-bold text-brand" aria-pressed={connected} disabled={locked || printing} onClick={togglePrinter}>
+          {connected ? 'Matikan cetak otomatis' : 'Aktifkan cetak otomatis'}
+        </button>
+        <button className="font-bold text-brand" disabled={locked || printing} onClick={latest}>Cetak ulang struk terakhir</button>
+      </div>
+      {connected && <p className="mt-2">Hanya untuk pembayaran baru di tab ini. Muat ulang untuk mematikan.</p>}
+      {printerNote && <p className="mt-2" aria-live="polite">{printerNote}</p>}
     </div>
     <div className="grid items-start gap-5 md:grid-cols-[1.2fr_1fr]">
       <section className="paper">
@@ -234,7 +285,7 @@ export function Cashier({ role }: { role: string }) {
         </div>
         {error && <p role="alert" className="mb-4 text-sm text-red-800">{error}</p>}
         {pending && !busy && <p className="mb-3 text-sm">Periksa hasil transaksi tanpa menagih ulang.</p>}
-        <button className="primary w-full justify-center" disabled={busy || (!pending && !canPay)}>
+        <button className="primary w-full justify-center" disabled={busy || looking || connecting || printing || (!pending && !canPay)}>
           <Banknote size={20}/>{busy ? 'Memeriksa…' : pending ? 'Kirim ulang' : bon ? 'Simpan bon' : 'Bayar'}
         </button>
       </form>

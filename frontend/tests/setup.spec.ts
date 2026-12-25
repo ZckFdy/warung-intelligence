@@ -17,7 +17,7 @@ test('store settings flow into the calibration print on mobile', async ({ page }
   for (const width of [24,28,32,42,48]) {
     await page.getByLabel('Lebar struk').selectOption(String(width))
     const text = await page.locator('pre').innerText()
-    expect(text).toContain('Kios Contoh')
+    expect(text).toContain('KIOS CONTOH')
     expect(text.split('\n').find(l=>l.startsWith('|'))?.length).toBe(width)
     expect(text.split('\n').every(line=>line.length<=width)).toBeTruthy()
   }

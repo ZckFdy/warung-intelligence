@@ -1,5 +1,50 @@
 import { test, expect } from './owner'
 
+for (const status of [201,200]) {
+  test('print only on new sale ' + status + ' and reprint without checkout', async ({page}) => {
+    await page.setViewportSize({width:360,height:800})
+    await page.addInitScript(() => {
+      const server = {
+        connect: async () => server, disconnect() {},
+        getPrimaryService: async () => ({getCharacteristic: async () => ({
+          writeValueWithResponse: async (chunk:Uint8Array) => {
+            document.body.dataset.paper = (document.body.dataset.paper || '') + String.fromCharCode(...chunk)
+          },
+        })}),
+      }
+      Object.defineProperty(navigator,'bluetooth',{value:{
+        requestDevice: async () => ({name:'IWARE ZJ-5809', gatt:server})
+      }})
+    })
+    const product = {id:1,code:'AA',name:'Teh',quantity:4,unit:'pak',sale_price:3500}
+    const receipt = {id:5,number:'PJ-5',cashier:'owner',occurred_at:'2026-12-25T03:00:00Z',
+      items:[{...product,quantity:1,product_id:1,unit_price:3500,subtotal:3500}],total:3500,paid:5000,change_due:1500}
+    let sales = 0
+    await page.route('**/api/v1/products?*', r=>r.fulfill({json:{items:[product],total:1}}))
+    await page.route('**/api/v1/sales/latest', r=>r.fulfill({json:receipt}))
+    await page.route('**/api/v1/sales', r=>{ sales++; return r.fulfill({status,json:receipt}) })
+    await page.goto('/#kasir')
+    await page.getByText('Aktifkan cetak otomatis').click()
+    await expect(page.getByText('Matikan cetak otomatis')).toBeVisible()
+    await page.getByRole('button',{name:/Teh/}).click()
+    await page.getByLabel('Uang tunai').fill('5000')
+    await page.getByText('Bayar',{exact:true}).click()
+    if(status===201) await expect(page.getByText(/Teks terkirim/)).toBeVisible()
+    await expect(page.getByText('Cetak iWare',{exact:true})).toBeEnabled()
+    await page.getByText('Transaksi baru').click()
+    await page.getByText('Cetak ulang struk terakhir').click()
+    await page.getByText('Cetak iWare',{exact:true}).click()
+    await expect(page.getByText(/Teks terkirim/)).toBeVisible()
+    const paper = await page.evaluate(()=>document.body.dataset.paper!)
+    expect(paper.match(/PJ-5/g)).toHaveLength(status===201 ? 2 : 1)
+    expect(paper.match(/SALINAN/g)).toHaveLength(1)
+    expect(paper).toContain('         LISMA JAYA SRC')
+    expect(paper).toContain('Kasir: Pemilik')
+    expect(paper.endsWith('\n\n\n\n\n')).toBeTruthy()
+    expect(sales).toBe(1)
+  })
+}
+
 for (const fail of [false,true]) {
   test('iWare BLE calibration ' + (fail ? 'stops on partial failure' : 'uses 58mm'), async ({page}) => {
     await page.setViewportSize({width:360,height:800})
