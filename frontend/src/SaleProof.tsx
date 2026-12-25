@@ -2,6 +2,7 @@ import { date, money } from './shop'
 import { ReceiptActions } from './ReceiptActions'
 
 export type SaleReceipt = {
+  cashier?: 'owner' | 'helper' | null
   partials?: { product_id: number; quantity: number; amount: number; cash: number; reason: string; occurred_at: string }[]
   reversal?: { kind: string; reason: string; occurred_at: string }
   transfer?: number; credit?: number; customer?: string
@@ -9,7 +10,7 @@ export type SaleReceipt = {
   items: { product_id: number; name: string; code: string; unit: string; quantity: number; unit_price: number; subtotal: number }[]
 }
 
-export function SaleProof({ receipt }: { receipt: SaleReceipt }) {
+export function SaleProof({ receipt, auto, copy }: { receipt: SaleReceipt, auto?: () => void, copy?: boolean }) {
   return <section className="paper">
     <h2 className="text-xl font-extrabold">Struk penjualan · {receipt.number}</h2>
     <p className="my-3 text-sm">{date(receipt.occurred_at)}</p>
@@ -30,6 +31,6 @@ export function SaleProof({ receipt }: { receipt: SaleReceipt }) {
     {!!receipt.partials?.length && <p className="font-bold">Sisa penjualan {money(receipt.total-receipt.partials.reduce((sum,r) => sum+r.amount,0))}</p>}
     {receipt.reversal ? <p className="mt-4 rounded-xl bg-blush p-3 text-brand wrap-anywhere">
       {receipt.reversal.kind === 'return' ? 'Diretur' : 'Dibatalkan'} · {date(receipt.reversal.occurred_at)} · {receipt.reversal.reason}
-    </p> : <ReceiptActions sale={receipt}/>}
+    </p> : <ReceiptActions sale={receipt} auto={auto} duplicate={copy}/>}
   </section>
 }

@@ -4,6 +4,16 @@ An Indonesian retail app for a family shop. Track shelf and warehouse stock, sel
 
 Sign in as Pemilik after [account setup](#local-accounts). The [local dashboard](http://127.0.0.1:5173/) reads the training database. The [practice dashboard](http://127.0.0.1:5173/#simulasi) uses separate synthetic scenarios and a December 31 stock snapshot.
 
+## H34 · Cetak otomatis dan salinan struk
+
+Di [Kasir latihan](http://127.0.0.1:5122/#kasir), pilih **Aktifkan cetak otomatis** dan pilih IWARE ZJ-5809. Periksa indikator koneksi. Fitur ini mati secara bawaan dan hanya aktif di tab yang terhubung. Matikan dari Kasir, keluar dari akun atau muat ulang halaman untuk memutuskan koneksi.
+
+Setelah pembayaran baru berhasil disimpan (HTTP 201), tunggu sampai teks selesai dikirim sebelum melanjutkan. Pemulihan pembayaran, respons duplikat, riwayat transaksi dan retur tidak memicu cetak otomatis. Jika koneksi putus atau profil toko gagal dimuat, periksa struk dan kertas sebelum mencetak manual. Aplikasi tidak dapat mendeteksi apakah kertas benar-benar keluar.
+
+**Cetak ulang struk terakhir** memuat penjualan terakhir akun yang masuk, termasuk perubahan retur. Periksa nomor dan nominal, lalu pilih cara cetak. Salinan dari tombol ini bertanda SALINAN. Penjualan yang dibatalkan atau diretur penuh tidak dapat dicetak dari tombol ini. Pengambilan struk tidak mengubah stok, keranjang atau kas.
+
+Nama toko dan pesan penutup rata tengah. Di **Status sistem → Uji printer thermal → Pratinjau dan ukuran kertas**, pilih jarak antarproduk dan ruang sobek 3, 5 atau 7 baris. Nilai awal untuk iWare adalah 32 karakter dan 5 baris akhir. Pengaturan tersimpan pada browser ini. Ketebalan cetak tidak diubah.
+
 ## H33 · Cetak Bluetooth iWare ZJ-5809
 
 Buka [Status sistem latihan](http://127.0.0.1:5122/#status) di laptop. Nyalakan printer dan buka **Uji printer thermal**. Pilih **Pratinjau dan ukuran kertas**, mulai dengan 32 karakter untuk kertas 58 mm. Tekan **Cetak iWare** dan pilih **IWARE ZJ-5809** pada dialog browser. Pastikan kedua tanda | berada di satu baris, lalu periksa total Rp7.000 dan kembalian Rp3.000. Jika terpotong, ulangi dengan 28 atau 24 karakter. Uji ini tidak membuat transaksi kasir.
@@ -194,7 +204,7 @@ Assumptions include six packs for wholesale pricing, 80% cash probability, trans
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**Local demo · H33** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
+**Local demo · H34** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
 
 [Three-minute walkthrough and verification results](docs/demo.md) · [Synthetic forecasting experiment](ml/README.md)
 
