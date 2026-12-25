@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ChevronDown, ShoppingBasket } from 'lucide-react'
 import { money, read } from './shop'
 import { Prices, SupplierLists, type Offer, type Supplier } from './SupplierLists'
@@ -9,11 +9,12 @@ const methods = { rate: 'Rata-rata penjualan', moving: 'Moving Average', linear:
 type Method = keyof typeof methods
 type Score = { model: string; units: number; mae: number; wape: number | null }
 const groups = {
-  all: 'Semua produk', needed: 'Perlu dibeli', buy: 'Daftar belanja', forecast: 'Ada prediksi ML',
+  all: 'Semua produk', urgent: 'Risiko awal', exposed: 'Masih berisiko', needed: 'Perlu dibeli', buy: 'Daftar belanja', forecast: 'Ada prediksi ML',
   fast: 'Cepat laku', slow: 'Lambat laku', dead: 'Stok mati', unknown: 'Data terbatas',
 }
 type Group = keyof typeof groups
 type Item = {
+  after?: number | null; exposed?: boolean
   offers?: Offer[]; supplier_id?: number; supplier_name?: string; saving?: number
   forecast?: { model: string; units: number; scores: Score[] } | null; applied?: string | null
   id: number; code: string; name: string; unit: string; speed: Group
@@ -23,6 +24,7 @@ type Item = {
   price: number | null; issue: string | null; cost: number | null; buy: number; spend: number
 }
 type Plan = {
+  strategy: 'daily' | 'priority'
   suppliers?: Supplier[]; saving: number
   today: string; horizon: number; method: Method; budget: number | null; counts: Record<Group | 'forecast' | 'applied', number>
   estimated: number; spent: number; unresolved: number; remaining: number | null
@@ -41,7 +43,7 @@ function Line({ item: p, today, horizon }: { item: Item; today: string; horizon:
   if (p.coverage != null && p.coverage <= 365) end.setUTCDate(end.getUTCDate() + Math.floor(p.coverage))
   return <details className="supply-item">
     <summary>
-      <span><strong>{p.name}</strong><small>{p.code} / {groups[p.speed]}</small></span>
+      <span><strong>{p.name}</strong><small>{p.code} / {groups[p.speed]}</small>{p.exposed && <small className="risk-label">Masih berisiko</small>}</span>
       <span><strong>{format(p.usable)} {p.unit}</strong><small>{supply(p.coverage)}</small></span>
       <span><strong>{p.issue ? 'Perlu dicek' : p.buy ? 'Beli ' + p.buy + ' ' + p.pack_unit : p.need ? 'Tertunda' : '—'}</strong>
         <small>{p.need ? 'Butuh ' + p.packs + ' ' + p.pack_unit : 'Tanpa usulan'}</small></span>
@@ -56,6 +58,7 @@ function Line({ item: p, today, horizon }: { item: Item; today: string; horizon:
         <p>Rak {p.shelf}, gudang {p.usable - p.shelf}. Kedaluwarsa {p.expired}. Berisiko tersisa saat kedaluwarsa {p.at_risk}.</p>
         {p.coverage != null && p.coverage > 0 && p.coverage <= 365 &&
           <p>Perkiraan habis {end.toLocaleDateString('id-ID', { dateStyle: 'medium', timeZone: 'Asia/Jakarta' })}.</p>}
+        {p.after != null && <p>Setelah usulan diterima · {supply(p.after)}</p>}
         {p.usable > 0 && !p.shelf && <p>Isi rak dari gudang sebelum membeli lagi.</p>}
       </div>
       <div><strong>Dasar usulan</strong>
@@ -87,9 +90,16 @@ function Line({ item: p, today, horizon }: { item: Item; today: string; horizon:
 export function Restock() {
   const [horizon, setHorizon] = useState('7')
   const supportsModel = [7, 30].includes(Number(horizon))
-  const [params, setParams] = useState({ method: 'rate', horizon: '7', budget: '', group: 'all' as Group, q: '', page: 1 })
+  const [params, setParams] = useState({ strategy: 'daily', method: 'rate', horizon: '7', budget: '', group: 'all' as Group, q: '', page: 1 })
   const [plan, setPlan] = useState<Plan>()
   const [failed, setFailed] = useState(false)
+  const jump = useRef(false)
+  useEffect(() => {
+    if (plan && jump.current) {
+      document.getElementById('prioritas')?.scrollIntoView({block: 'center'})
+      jump.current = false
+    }
+  }, [plan])
   const [query, setQuery] = useState('')
   useEffect(() => {
     let active = true
@@ -105,7 +115,7 @@ export function Restock() {
   function calculate(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const form = new FormData(e.currentTarget)
-    setParams({ ...params, method: String(form.get('method') || 'rate'), horizon: String(Number(form.get('horizon'))),
+    setParams({ ...params, strategy: String(form.get('strategy')), method: String(form.get('method') || 'rate'), horizon: String(Number(form.get('horizon'))),
       budget: form.get('budget') ? String(Number(form.get('budget'))) : '', page: 1 })
   }
 
@@ -116,8 +126,14 @@ export function Restock() {
       <label>Target stok (hari)<input name="horizon" type="number" required min="1" max="90" value={horizon} onChange={e => setHorizon(e.target.value)}/></label>
       <label>Anggaran (Rp)<input name="budget" type="number" min="0" max="9007199254740991" placeholder="Tanpa batas"/></label>
       <label>Metode prediksi
-        <select name="method" disabled={!supportsModel} key={String(supportsModel)}>
+        <select name="method" defaultValue="rate" disabled={!supportsModel} key={String(supportsModel)}>
           {Object.entries(methods).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+        </select>
+      </label>
+      <label>Pembagian modal
+        <select name="strategy">
+          <option value="daily">Bertahap per hari</option>
+          <option value="priority">Penuhi satu per satu</option>
         </select>
       </label>
       <button className="restock-link"><ShoppingBasket size={18}/>Hitung rencana</button>
@@ -132,6 +148,21 @@ export function Restock() {
           <div>Sisa anggaran<strong>{plan.remaining == null ? 'Tanpa batas' : money(plan.remaining)}</strong>
             <span>{plan.budget == null ? 'Anggaran belum diisi' : 'Dari ' + money(plan.budget)}</span></div>
         </div>
+        {plan.strategy && <section className="risk-panel">
+          <h2>Risiko stok habis dalam {Math.min(3,plan.horizon)} hari</h2>
+          <div className="db-line">
+            <strong>{plan.counts.urgent} produk sebelum belanja → {plan.counts.exposed} setelahnya</strong>
+            <button onClick={() => {
+              setQuery('')
+              setParams({ ...params, group: 'exposed', q: '', page: 1 })
+              jump.current = true
+            }} disabled={!plan.counts.exposed}>Lihat yang masih berisiko</button>
+          </div>
+          <p>{plan.strategy === 'daily'
+            ? 'Modal dibagi untuk kebutuhan hari pertama semua produk, lalu hari berikutnya. Tambahan untuk stok minimum dihitung terakhir.'
+            : 'Modal memenuhi target satu produk sebelum beralih ke produk berikutnya.'} Stok yang paling cepat habis didahulukan. Jika sama, produk dengan lebih banyak hari penjualan didahulukan.</p>
+          <p>Perkiraan menganggap barang langsung tiba. Produk tanpa penjualan terkini tidak dihitung dalam risiko.</p>
+        </section>}
         {plan.suppliers && <SupplierLists key={JSON.stringify(params)} groups={plan.suppliers} saving={plan.saving}/>}
         <div className="forecast-note">
           <strong>{methods[plan.method || 'rate']}</strong>
@@ -143,11 +174,11 @@ export function Restock() {
         </div>
         {!!plan.unresolved && <p role="status">{plan.unresolved} produk perlu dicek dan belum masuk estimasi biaya.</p>}
         <section>
-          <h2>Prioritas pengisian stok</h2>
+          <h2 id="prioritas">Prioritas pengisian stok</h2>
           <p>Barang yang diperkirakan paling cepat habis didahulukan. Filter hanya mengubah tampilan daftar.</p>
           <form className="supply-search" onSubmit={e => { e.preventDefault(); setParams({ ...params, q: query.trim(), page: 1 }) }}>
             <select aria-label="Filter produk" value={params.group} onChange={e => setParams({ ...params, group: e.target.value as Group, page: 1 })}>
-              {(Object.keys(groups) as Group[]).map(k => <option key={k} value={k}>{groups[k]} ({plan.counts[k]})</option>)}
+              {(Object.keys(groups) as Group[]).map(k => <option key={k} value={k}>{groups[k]} ({plan.counts[k] ?? 0})</option>)}
             </select>
             <input aria-label="Cari nama atau kode" placeholder="Nama atau kode" maxLength={100} value={query} onChange={e => setQuery(e.target.value)}/>
             <button>Cari</button>
