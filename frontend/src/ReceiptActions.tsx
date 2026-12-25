@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Copy, Printer, Share2 } from 'lucide-react'
+import { printIware } from './iware'
+import { Bluetooth, Copy, Printer, Share2 } from 'lucide-react'
 import type { SaleReceipt } from './SaleProof'
 import { date, money, read } from './shop'
 
@@ -70,6 +71,16 @@ export function ReceiptActions({ sale, profile }: { sale: SaleReceipt, profile?:
   const [preview, setPreview] = useState(false)
   const text = receiptText(sale, width, profile ?? loaded ?? undefined)
 
+  const [sending, setSending] = useState(false)
+  async function direct() {
+    if (sending) return
+    setSending(true)
+    setNotice('')
+    try {
+      setNotice(await printIware(receiptText(sale, Math.min(width, 32), profile ?? loaded ?? undefined)))
+    } finally { setSending(false) }
+  }
+
   async function share() {
     setNotice('')
     try {
@@ -102,17 +113,18 @@ export function ReceiptActions({ sale, profile }: { sale: SaleReceipt, profile?:
 
   return <div className="mt-4 border-t border-neutral-200 pt-4">
     {loaded === null && <p>Profil gagal dimuat. Struk memakai nama Lismatrix.</p>}
-    <fieldset disabled={!!sale.id && loaded === undefined} className="flex flex-wrap items-center gap-3">
-      <button type="button" className="primary" onClick={share}><Share2 size={16}/>Bagikan struk</button>
+    <fieldset disabled={sending || (!!sale.id && loaded === undefined)} className="flex flex-wrap items-center gap-3">
+      <button type="button" className="primary" onClick={direct}><Bluetooth size={16}/>{sending ? 'Mengirim…' : 'Cetak iWare'}</button>
+      <button type="button" className="flex items-center gap-2 text-brand" onClick={share}><Share2 size={16}/>Bagikan struk</button>
       <button type="button" className="flex items-center gap-2 text-brand" onClick={copy}><Copy size={16}/>Salin</button>
       <button type="button" className="flex items-center gap-2 text-brand" onClick={print}><Printer size={16}/>Cetak</button>
     </fieldset>
-    <p className="my-3 text-xs text-slate-600">Untuk printer Bluetooth Android, bagikan ke Thermer jika tersedia atau tempel teks struk di aplikasi printer.</p>
+    <p className="my-3 text-xs text-slate-600">iWare ZJ-5809 · 58 mm · {Math.min(width,32)} karakter. {width > 32 && 'Cetak iWare memakai maksimal 32 karakter. '}Jika Bluetooth langsung tidak tersedia, bagikan atau salin ke aplikasi printer.</p>
     {notice && <p role="status" className="my-2 text-sm">{notice}</p>}
     <details onToggle={e => setPreview(e.currentTarget.open)}>
       <summary className="cursor-pointer text-sm font-bold">Pratinjau dan ukuran kertas</summary>
       <label className="my-3">Lebar struk
-        <select value={width} onChange={e => { setWidth(Number(e.target.value)); localStorage.setItem('lismatrix.paper', e.target.value) }}>
+        <select disabled={sending} value={width} onChange={e => { setWidth(Number(e.target.value)); localStorage.setItem('lismatrix.paper', e.target.value) }}>
           {widths.map(n => <option key={n} value={n}>{n} karakter{n === 32 ? ' · coba untuk 58 mm' : n === 48 ? ' · coba untuk 80 mm' : ''}</option>)}
         </select>
       </label>
