@@ -175,6 +175,6 @@ if __name__ == "__main__":
         import uvicorn
         os.environ["DATABASE_URL"] = practice_url(url(".env", "DATABASE_URL"))
         os.environ["LISMATRIX_PRACTICE"] = "1"
-        uvicorn.run("app.main:app", host="127.0.0.1", port=8022)
+        uvicorn.run("app.main:app", host="127.0.0.1", port=8022, access_log=False)
     else:
         raise SystemExit("Choose create or serve")

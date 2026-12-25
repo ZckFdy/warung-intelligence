@@ -7,7 +7,7 @@ export type Refund = { request_id: number; id: number; number: string; occurred_
   total: number; cash: number; transfer: number; credit: number }
 export type Activity = { staff_role: string; action: string; occurred_at: string; reference?: string }
 const labels: Record<string, string> = {
-  partial: 'Retur sebagian', login: 'Masuk', logout: 'Keluar', sale: 'Penjualan', return: 'Retur', void: 'Pembatalan',
+  password: 'Ganti kata sandi', profile: 'Identitas toko', partial: 'Retur sebagian', login: 'Masuk', logout: 'Keluar', sale: 'Penjualan', return: 'Retur', void: 'Pembatalan',
   product: 'Tambah barang', edit: 'Ubah barang', catalog: 'Impor produk', opening: 'Stok awal',
   purchase: 'Barang masuk', supplier: 'Tambah pemasok', expense: 'Pengeluaran', cash_event: 'Kas',
   transfer: 'Pindah stok', stock_count: 'Opname', repayment: 'Pembayaran bon', supplier_payment: 'Bayar pemasok',

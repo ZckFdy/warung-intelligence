@@ -7,7 +7,7 @@ from typing import Literal
 
 import psycopg
 from sqlalchemy.exc import SQLAlchemyError
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, SecretStr
 
 from app.accounts import derive
@@ -67,7 +67,8 @@ def authorize(request: Request, response: Response):
         raise HTTPException(401, "Sesi berakhir.")
     check_write(request)
     role = row[0]
-    allowed = {("GET", "/api/v1/products"), ("POST", "/api/v1/sales"),
+    allowed = {("POST", "/api/v1/auth/password"), ("GET", "/api/v1/store"),
+               ("GET", "/api/v1/products"), ("POST", "/api/v1/sales"),
                ("GET", "/api/v1/auth/session")}
     if role != "owner" and (request.method, request.url.path) not in allowed:
         raise HTTPException(403, "Hanya untuk pemilik.")
@@ -111,6 +112,45 @@ def login(data: Login, request: Request, response: Response):
                         secure=request.url.scheme == "https", path="/api/v1")
     response.headers["Cache-Control"] = "no-store"
     return {"role": data.role}
+
+
+class PasswordChange(BaseModel, extra="forbid"):
+    current: SecretStr = Field(min_length=1, max_length=128)
+    replacement: SecretStr = Field(min_length=12, max_length=128)
+
+
+@router.post("/password")
+def change_password(data: PasswordChange, response: Response, role: str = Depends(authorize)):
+    old, new = data.current.get_secret_value(), data.replacement.get_secret_value()
+    if not new.strip() or old == new:
+        raise HTTPException(422, "Gunakan kata sandi baru yang berbeda.")
+    if not capacity.acquire(blocking=False):
+        raise HTTPException(429, "Coba lagi nanti.")
+    try:
+        with connection() as db:
+            salt, current, locked = db.execute("""
+                SELECT salt,password_hash,locked_until>now() FROM staff WHERE role=%s FOR UPDATE
+            """, (role,)).fetchone()
+            if locked:
+                raise HTTPException(429, "Tunggu 5 menit sebelum mencoba lagi.")
+            if not secrets.compare_digest(derive(old, salt), current):
+                db.execute("""
+                    UPDATE staff SET failures=mod(failures+1,5),
+                    locked_until=CASE WHEN failures>=4 THEN now()+interval '5 minutes' END
+                    WHERE role=%s
+                """, (role,))
+                response.status_code = 403
+                return {"detail": "Kata sandi saat ini salah."}
+            fresh = secrets.token_bytes(16)
+            db.execute("""
+                UPDATE staff SET salt=%s,password_hash=%s,failures=0,locked_until=NULL WHERE role=%s
+            """, (fresh, derive(new, fresh), role))
+            db.execute("DELETE FROM staff_sessions WHERE role=%s", (role,))
+            db.execute("INSERT INTO staff_activity(staff_role,action) VALUES (%s,'password')", (role,))
+    finally:
+        capacity.release()
+    response.delete_cookie(COOKIE, path="/api/v1", httponly=True, samesite="strict")
+    return {"ok": True}
 
 
 @router.post("/logout")

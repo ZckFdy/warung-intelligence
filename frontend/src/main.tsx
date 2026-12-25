@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { CircleAlert, CircleCheck, Clock3, Database, RefreshCw, Server, Store, Boxes, ChartColumn, Wallet, Activity, Truck, ShoppingBasket } from 'lucide-react'
-import { ReceiptActions } from './ReceiptActions'
+import { Setup } from './Setup'
 import { Catalog } from './Catalog'
 import { Session, Account, type Role } from './Session'
 import { Evaluation } from './Evaluation'
@@ -134,12 +134,7 @@ function App({ role }: { role: Role }) {
             </span>
           </article>)}
       </div>
-      <details className="catalog paper mb-5 min-w-0 text-sm">
-        <summary className="cursor-pointer font-bold text-brand">Uji printer thermal</summary>
-        <p className="mt-3">Pilih lebar kertas di pratinjau. Bagikan contoh ke aplikasi printer Android dan cek kedua tepi garis. Uji ini tidak mencatat penjualan.</p>
-        <ReceiptActions sale={{ id: 0, number: 'UJI CETAK - BUKAN TRANSAKSI', occurred_at: new Date().toISOString(),
-          total: 7000, paid: 10000, change_due: 3000, items: [{ product_id: 0, code: 'TES', name: 'Contoh mi goreng', unit: 'pak', quantity: 2, unit_price: 3500, subtotal: 7000 }] }}/>
-      </details>
+      <Setup role={role} checked={checked}/>
       <footer className="flex flex-wrap justify-between gap-3 text-sm text-slate-600">
         <span className="flex items-center gap-2"><Clock3 size={16}/>Terakhir diperiksa {checked || '—'}</span>
         <span>Otomatis setiap {REFRESH_SECONDS} detik</span>

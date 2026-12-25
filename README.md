@@ -4,6 +4,18 @@ An Indonesian retail app for a family shop. Track shelf and warehouse stock, sel
 
 Sign in as Pemilik after [account setup](#local-accounts). The [local dashboard](http://127.0.0.1:5173/) reads the training database. The [practice dashboard](http://127.0.0.1:5173/#simulasi) uses separate synthetic scenarios and a December 31 stock snapshot.
 
+## H32 · Menyiapkan toko di Windows
+
+Pada laptop yang sudah dikonfigurasi, klik dua kali **Lismatrix-Latihan.cmd** untuk data contoh atau **Lismatrix-Toko.cmd** untuk database utama. Peluncur memakai PostgreSQL lokal di port 15432, Python backend dan Vite yang sudah terpasang. Layanan yang sudah aktif dipakai kembali. Menutup browser tidak menghentikan server. Gunakan hanya pada laptop lokal ini. Untuk memeriksa layanan tanpa membuka browser, gunakan `.\tools\start-store.ps1 -NoBrowser` dan tambahkan `-Practice` untuk latihan.
+
+Buka **Status sistem**. Pemilik dapat melihat jumlah produk siap jual di rak, status buka atau tutup kas, jumlah akun dan status konfirmasi profil. Periksa stok fisik, uang, backup dan perangkat secara terpisah. Di **Identitas toko dan struk**, periksa nama awal Lisma Jaya SRC, isi alamat dan kontak jika perlu lalu simpan. Semua perangkat pada database tersebut memakai profil terkini untuk teks struk, termasuk cetak ulang. Struk latihan ditandai sebagai data fiktif.
+
+Di **Uji printer thermal**, buka **Pratinjau dan ukuran kertas**. Mulai dari 32 karakter dan gunakan font lebar tetap di aplikasi printer Android. Bagikan atau salin teks uji. Periksa kedua tanda `|` pada satu baris, lalu coba 28 atau 24 karakter jika terpotong. Tersedia juga 42 dan 48 karakter. Lebar tersimpan per browser dan alamat aplikasi. Uji tidak membuat penjualan. Model printer, ukuran kertas dan kecocokan Bluetooth harus diperiksa langsung.
+
+Di **Ganti kata sandi**, tiap peran hanya dapat memperbarui sandinya sendiri. Gunakan sandi saat ini dan sandi baru 12–128 karakter. Sesi peran tersebut di semua perangkat berakhir setelah perubahan. Selesaikan transaksi terlebih dahulu. Bila sandi terlupa gunakan prosedur pemulihan akun lokal.
+
+For existing installations, back up each database. Apply Alembic revision `0016_store` and [grant_store.sql](backend/grant_store.sql) as migration owner to each database before serving it, including H22 if reactivated. Restart APIs. The application role needs column updates on staff salt and password hash for self-service rotation. Profile updates and password changes record the acting role. Keep runtime credentials private. Downgrading removes profile data.
+
 ## H31 operational readiness
 
 See [the Indonesian audit and device checklist](docs/H31.md). Run `python readiness.py` from the backend for read-only checks. Use `python recovery.py drill practice` or `python recovery.py drill main` for an encrypted backup and temporary restore check. For Android trials use `.\tools\android-usb.ps1 -Practice` and port 5122.
@@ -174,7 +186,7 @@ Assumptions include six packs for wholesale pricing, 80% cash probability, trans
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**Local demo · H31** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
+**Local demo · H32** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
 
 [Three-minute walkthrough and verification results](docs/demo.md) · [Synthetic forecasting experiment](ml/README.md)
 
