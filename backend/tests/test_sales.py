@@ -176,6 +176,38 @@ def test_partial_recovery_and_cost_rounding(stock):
     assert client.get("/api/v1/restock").json()["counts"]["slow"] == 0
 
 
+def test_pair_metrics_and_pruning():
+    from app.baskets import analyze
+    rows = [(s, p, p, p) for s, items in enumerate(["AAB", "AB", "A", "C", "C", "AD"]) for p in items]
+    result = analyze(rows, 2, "b", 1, "lift")
+    assert result["receipts"] == 6 and result["multi"] == 3
+    pair, = result["items"]
+    assert pair["left"]["code"] == "B"
+    assert pair["support"] == 2/6 and pair["lift"] == 1.5
+    assert pair["forward"] == 1 and pair["reverse"] == 0.5
+    assert analyze(rows, 3, "", 1, "count")["total"] == 0
+
+
+def test_baskets_after_returns(stock):
+    path = "/api/v1/baskets?minimum=1"
+    assert client.get(path).json()["receipts"] == 0
+    for param in ["days=8", "minimum=0", "order=bad"]:
+        assert client.get("/api/v1/baskets?" + param).status_code == 422
+    other = dict(line, product_id=2, quantity=1)
+    mixed = sell("mixed", line, other).json()
+    single = sell("single", other).json()
+    result = client.get(path).json()
+    assert result["receipts"] == 2 and result["items"][0]["support"] == 0.5
+    assert reverse("cancel", single, "void").status_code == 201
+    assert client.get(path).json()["receipts"] == 1
+    for qty, previous in [(1, 0), (2, 1)]:
+        assert client.post("/api/v1/reversals", headers={"Idempotency-Key": "back"+str(qty)},
+                           json=dict(kind="partial", sale_id=mixed["id"], product_id=1,
+                                     quantity=qty, previous=previous, reason="Salah beli")).status_code == 201
+        result = client.get(path).json()
+        assert result["receipts"] == 1 and result["multi"] == (qty == 1)
+
+
 def test_validation():
     assert client.post(url, json={"paid": 15000, "items": [line]}).status_code == 422
     for items in [[], [line, line], [dict(line, quantity=0)], [dict(line, quantity=True)]]:
