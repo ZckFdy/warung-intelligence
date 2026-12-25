@@ -162,11 +162,15 @@ def test_partial_recovery_and_cost_rounding(stock):
     assert client.get("/api/v1/restock").json()["items"][0]["sold"] == 2
     report = "/api/v1/reports/daily?date=" + str(day)
     assert client.get(report).json()["revenue"] == 7000
+    totals = client.get("/api/v1/profit?days=1").json()["totals"]
+    assert totals["profit"] == client.get(report).json()["gross_profit"]
+    assert totals["revenue"] == 7000
     second = partial("two", 2, 1).json()
     assert (second["cash"], second["transfer"]) == (1000, 6000)
     assert history()["quantity"] == 10
     result = client.get(report).json()
     assert result["revenue"] == result["cogs"] == 0
+    assert client.get("/api/v1/profit").json()["totals"]["profit"] == 0
     assert result["cash_refunds"] == 4500
     assert len(client.get(url+"/"+str(sale["id"])).json()["partials"]) == 2
     assert client.get("/api/v1/restock").json()["counts"]["slow"] == 0

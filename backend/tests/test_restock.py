@@ -198,6 +198,34 @@ def test_decline_before_ml_eligibility(shop):
     assert data["declines"][0]["drop"] == 100
 
 
+def test_product_profit_and_idle(shop):
+    uri, today = shop
+    stock("DEAD")
+    stock("EXPIRED", location="warehouse", expires_on=str(today))
+    sell(stock("GAIN"), 8, "gain")
+    sell(stock("LOSS", 40000), 1, "loss")
+    with psycopg.connect(uri) as db:
+        db.execute("UPDATE purchases SET occurred_at=occurred_at-interval '35 days'")
+    url = "/api/v1/profit"
+    data = client.get(url).json()
+    assert data["totals"] == dict(profit=7500, revenue=31500, cogs=24000, capital=25000)
+    assert data["counts"]["idle"] == data["counts"]["low"] == data["counts"]["loss"] == 1
+    assert data["items"][0]["abc"] == "A" and data["items"][1]["abc"] is None
+    assert client.get(url+"?group=idle").json()["items"][0]["code"] == "DEAD"
+    filtered = client.get(url+"?q=gain&threshold=30&group=low").json()
+    assert filtered["total"] == 1 and filtered["totals"] == data["totals"]
+    for arg in ("threshold=101", "days=6", "group=x"):
+        assert client.get(url+"?"+arg).status_code == 422
+
+
+def test_abc_cutoffs():
+    from app.profit import classify
+    items = [dict(code=str(v), revenue=100, profit=v) for v in (5, 15, 80, 0)]
+    assert classify(items, 15) == 100
+    assert [i["abc"] for i in items] == ["A", "B", "C", None]
+    assert not items[1]["low"]
+
+
 def test_zero_cost_and_limits(shop):
     assert read()["items"] == []
     pid = stock("FREE", 0)
