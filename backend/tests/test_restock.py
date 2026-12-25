@@ -122,6 +122,10 @@ def test_forecast_drives_order_only_when_selected(shop):
                       AT TIME ZONE 'Asia/Jakarta' WHERE id <= 7""", (today,))
         db.execute("""UPDATE sales SET occurred_at = (CAST(%s AS date) - 1)::timestamp
                       AT TIME ZONE 'Asia/Jakarta' WHERE id = 8""", (today,))
+    assert client.get("/api/v1/evaluation?horizon=14").status_code == 422
+    item, = client.get("/api/v1/evaluation?horizon=7").json()["items"]
+    assert item["recent"] == item["windows"][-1]["actual"] == 1
+    assert item["scores"] == read(horizon=7)["items"][0]["forecast"]["scores"]
     # Eight past receipts and one today. Only one completed-day unit in the past 28 days.
     base = read(horizon=30)["items"][0]
     assert base["target"] == 2 and base["applied"] is None
@@ -162,6 +166,18 @@ def test_supplier_comparison_and_export_scope(shop):
     post("purchases", "free", supplier_id=2,
          items=[dict(product_id=pid, quantity=1, unit_cost=0)])
     assert read(horizon=1)["items"][0]["supplier_name"] == "Demo"
+
+
+def test_decline_before_ml_eligibility(shop):
+    uri, _ = shop
+    assert client.get("/api/v1/evaluation").json()["items"] == []
+    sell(stock("MI"), 10, "sold")
+    with psycopg.connect(uri) as db:
+        db.execute("UPDATE purchases SET occurred_at=occurred_at-interval '60 days'")
+        db.execute("UPDATE sales SET occurred_at=occurred_at-interval '35 days'")
+    data = client.get("/api/v1/evaluation").json()
+    assert data["items"] == [] and data["monitored"] == 1
+    assert data["declines"][0]["drop"] == 100
 
 
 def test_zero_cost_and_limits(shop):

@@ -72,11 +72,9 @@ def suggest(row, lots, today, horizon, forecast=None, method='rate'):
                 cost=None if issue else packs * (row.unit_cost or 0))
 
 
-def forecasts(db, today, rows, horizon):
-    if horizon not in (7, 30):
-        return {}
+def sales_history(db, today, rows, minimum_days=DAYS):
     start = today - timedelta(days=DAYS)
-    history = {p.id: [0] * DAYS for p in rows if p.first_day and p.first_day <= start}
+    history = {p.id: [0] * DAYS for p in rows if p.first_day and p.first_day <= today - timedelta(days=minimum_days)}
     if not history:
         return {}
     for sale in db.execute(text("""
@@ -89,12 +87,20 @@ def forecasts(db, today, rows, horizon):
     """), {"start": start, "today": today}):
         if sale.product_id in history:
             history[sale.product_id][(sale.day - start).days] = int(sale.units)
+    return history
+
+
+def forecasts(db, today, rows, horizon):
+    if horizon not in (7, 30):
+        return {}
+    history = sales_history(db, today, rows)
     # Eligibility uses only history before the earliest validation window.
     ids = sorted(pid for pid, daily in history.items() if sum(v > 0 for v in daily[:90]) >= 7)
     if not ids:
         return {}
     results = compare(tuple(tuple(history[pid]) for pid in ids), horizon)
-    return dict(zip(ids, results))
+    return {pid: {key: result[key] for key in ("model", "units", "scores")}
+            for pid, result in zip(ids, results)}
 
 
 def plan(db, horizon, budget, method):

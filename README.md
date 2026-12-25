@@ -4,6 +4,17 @@ An Indonesian retail app for a family shop. Track shelf and warehouse stock, sel
 
 Sign in as Pemilik after [account setup](#local-accounts). The [local dashboard](http://127.0.0.1:5173/) reads the training database. The [practice dashboard](http://127.0.0.1:5173/#simulasi) uses separate synthetic scenarios and a December 31 stock snapshot.
 
+## H26 sales forecast evaluation
+
+Open [Evaluasi ML in practice mode](http://127.0.0.1:5122/#ml) as the owner. The [main dashboard](http://127.0.0.1:5173/#ml) reads its own database. The read-only endpoint `GET /api/v1/evaluation?horizon=7` also accepts 30. Switching models here leaves orders and inventory unchanged.
+
+- Each product needs 180 completed Jakarta days since opening stock or first receipt and sales on seven distinct days in the first 90. Three consecutive validation windows compare predicted and actual net units. Returns and reversals revise the original sale retrospectively. These are reconstructed forecasts, with possible hindsight from corrections.
+- MAE and RMSE use units per window. WAPE divides total absolute error by total actual units and is undefined at zero. Automatic selection uses these same windows and falls back to Moving Average for zero totals. Use future observations to assess generalization.
+- A separate experiment predicts each of the last 28 days from the previous 56 using all days, matching weekdays or matching payday phases (25th through 5th vs remaining dates). Compare daily MAE within each product. These assumptions do not establish causality.
+- Declines require 56 completed days, at least 10 units in the earlier 28 days and a drop of at least 20% in the latest 28. Check availability before interpreting demand.
+
+From `backend`, run `.venv/Scripts/python.exe evaluate_daily.py` with both databases online. Reports stay in ignored `.local/evaluations/{main,practice}` folders. Repeating a run replaces that date and horizon. Keep the files private. The dashboard computes live results independently. From the repository root, run `.\tools\schedule-evaluation.ps1` once to register the daily Windows task at 07:05 local time. The user must be signed in and PostgreSQL running. Missed runs may start later, with three retries at 15-minute intervals. Disable with `Disable-ScheduledTask -TaskName Lismatrix-Daily-Evaluation`.
+
 ## H25 mobile checkout and partial returns
 
 Back up both databases, upgrade each to Alembic revision `0015_partial`, apply [grant_partial.sql](backend/grant_partial.sql) as the table owner after all earlier grants, and restart the APIs. API workers reuse a bounded pool of connections for session checks and product searches. Permissions and stock are read again on every request.
@@ -127,7 +138,7 @@ Assumptions include six packs for wholesale pricing, 80% cash probability, trans
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**Local demo · H25** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
+**Local demo · H26** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
 
 [Three-minute walkthrough and verification results](docs/demo.md) · [Synthetic forecasting experiment](ml/README.md)
 

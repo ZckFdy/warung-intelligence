@@ -1,0 +1,16 @@
+.ml select { max-width:100%; font-size:14px }
+.ml label { display:grid; gap:8px; font-weight:700 }
+.ml label select { width:100% }
+.ml .legend { justify-content:start; margin:16px 0 }
+.ml .db-row strong { color:var(--color-brand) }
+.ml .db-row + button { margin-top:16px; min-height:44px }
+.ml-period { font-size:13px; margin:16px 0; font-variant-numeric:tabular-nums }
+.ml-period div { display:grid; align-items:center; grid-template-columns:1fr minmax(60px,auto); gap:10px; text-align:right }
+.ml-period i { height:12px; border-radius:0 4px 4px 0; background:var(--color-brand) }
+.ml-period div+div i { background:var(--db-teal) }
+.ml-selected { background:var(--color-blush); font-weight:700 }
+.ml table { table-layout:fixed }
+.ml table :is(td,th):first-child { width:34%; text-align:left }
+@media (max-width:600px) {
+  .ml table :is(td,th) { padding:10px 2px; font-size:12px }
+}
