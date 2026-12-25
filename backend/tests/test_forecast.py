@@ -26,10 +26,21 @@ def test_rolling_validation_uses_past_only(monkeypatch):
     monkeypatch.setattr(forecast, "predict", predict)
     forecast.compare.cache_clear()
     result, = forecast.compare((history,), 30)
+    assert result["rmse"][2] == 24.49
+    assert [w["actual"] for w in result["windows"]] == [60, 90, 120]
+    assert result["windows"][1]["predicted"] == [0, 60, 90]
     assert calls == [90, 120, 150, 180]
     assert result["model"] == "Random Forest" and result["units"] == 90
     assert result["scores"][2] == dict(model="Random Forest", units=90, mae=20, wape=22.22)
     forecast.compare.cache_clear()
+
+
+def test_calendar():
+    from app.evaluation import calendar_errors
+    phase = [i % 30 < 10 for i in range(180)]
+    assert calendar_errors([i % 7 for i in range(180)], phase)[1] == 0
+    assert calendar_errors(phase, phase)[2] == 0
+    assert calendar_errors([1] * 180, phase) == [0, 0, 0]
 
 
 def test_invalid_windows():

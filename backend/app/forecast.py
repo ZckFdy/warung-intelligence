@@ -64,9 +64,15 @@ def compare(series, horizon):
     data = np.array(series, dtype=float)
     errors = np.zeros((len(data), len(MODELS)))
     totals = np.zeros(len(data))
+    trials = []
+    squared = np.zeros_like(errors)
     for origin in range(DAYS - 3*horizon, DAYS, horizon):
         actual = data[:, origin:origin+horizon].sum(axis=1)
-        errors += np.abs(predict(data[:, :origin], horizon) - actual[:, None])
+        estimates = predict(data[:, :origin], horizon)
+        trials.append((actual, estimates))
+        difference = estimates - actual[:, None]
+        errors += np.abs(difference)
+        squared += difference ** 2
         totals += actual
     future = predict(data, horizon)
     results = []
@@ -75,5 +81,8 @@ def compare(series, horizon):
         scores = [dict(model=name, mae=round(float(error)/3, 2),
                        wape=round(float(error)*100/totals[i], 2) if totals[i] else None,
                        units=round(float(future[i, j]), 2)) for j, (name, error) in enumerate(zip(MODELS, row))]
-        results.append(dict(model=MODELS[best], units=scores[best]["units"], scores=scores))
+        windows = [dict(actual=int(actual[i]), predicted=estimates[i].round(2).tolist())
+                   for actual, estimates in trials]
+        results.append(dict(model=MODELS[best], units=scores[best]["units"], scores=scores,
+                            rmse=np.sqrt(squared[i]/len(trials)).round(2).tolist(), windows=windows))
     return tuple(results)
