@@ -4,6 +4,14 @@ An Indonesian retail app for a family shop. Track shelf and warehouse stock, sel
 
 Sign in as Pemilik after [account setup](#local-accounts). The [local dashboard](http://127.0.0.1:5173/) reads the training database. The [practice dashboard](http://127.0.0.1:5173/#simulasi) uses separate synthetic scenarios and a December 31 stock snapshot.
 
+## H27 budget allocation
+
+Open [Rencana belanja in practice](http://127.0.0.1:5122/#restock) as owner. Set a budget and choose *Otomatis per produk* to use the selected forecast on eligible products for 7 or 30 days. The initial sales rate stays available for comparison. No purchases are created.
+
+- The UI starts with *Bertahap per hari* (`strategy=daily`). For each day in the target horizon, fund cumulative demand across products in priority order, crediting usable effective stock and previously allocated packs. Fund any remaining minimum-stock shortfall last. Unaffordable packs are skipped. The algorithm uses whole packs from the previously selected supplier.
+- *Penuhi satu per satu* (`strategy=priority`, API default) funds the full target of each product before moving on. Both use shortest starting coverage, more active sales days and product code as tie breakers. Neither guarantees an optimal allocation.
+- `group=urgent` shows products with less than three days of projected coverage before purchases, capped at the target horizon. `group=exposed` applies the same threshold after suggested purchases. These estimates assume immediate delivery and exclude products without recent sales. Filters never redistribute funds.
+
 ## H26 sales forecast evaluation
 
 Open [Evaluasi ML in practice mode](http://127.0.0.1:5122/#ml) as the owner. The [main dashboard](http://127.0.0.1:5173/#ml) reads its own database. The read-only endpoint `GET /api/v1/evaluation?horizon=7` also accepts 30. Switching models here leaves orders and inventory unchanged.
@@ -106,7 +114,7 @@ As owner open **Dashboard / Rencana belanja** or [the local plan](http://127.0.0
 
 * Average daily sales use base units and up to 30 Jakarta calendar days including today, starting at the first receipt if newer. A product selling on at least seven distinct days is fast, one to six is slow. No sales plus usable stock and a full window since first receipt indicates dead stock. Other products without sales have insufficient data. Neither group gets an automatic order.
 * The estimate includes shelf and warehouse stock, excludes expired units and limits each dated batch to the remaining demand through the day before expiry, earliest expiry first. It assumes timely shelf refills. Target quantity is the greater of minimum stock and rounded-up demand over the selected horizon.
-* Round the shortage up to whole packages using the supplier comparison above. Missing or zero costs and quantities outside system limits require review. Allocate the budget first to the shortest projected cover, then more active sales days, then product code. Allocate as many whole packs as fit before considering the next item. The search and category filters apply after allocation.
+* Round the shortage up to whole packages using the supplier comparison above. Missing or zero costs and quantities outside system limits require review. Allocate the budget first to the shortest projected cover, then more active sales days, then product code. In priority mode, allocate as many whole packs as fit before considering the next item. The search and category filters apply after allocation.
 * This is a sales-rate estimate. It includes out-of-stock days and ignores incoming orders, lead times, seasonality and promotions. Verify prices, package sizes and supplier availability before buying. Short sales histories can be misleading.
 
 Owner-only `GET /api/v1/restock` accepts `horizon`, `budget`, `page`, `q` and `group` (all, needed, buy, fast, slow, dead, unknown). Each page contains up to 20 items. Totals cover the entire plan. H19 needs no database migration.
@@ -138,7 +146,7 @@ Assumptions include six packs for wholesale pricing, 80% cash probability, trans
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**Local demo · H26** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
+**Local demo · H27** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
 
 [Three-minute walkthrough and verification results](docs/demo.md) · [Synthetic forecasting experiment](ml/README.md)
 

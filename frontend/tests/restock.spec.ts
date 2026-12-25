@@ -16,14 +16,17 @@ for (const width of [360, 1280]) {
       const buy = budget === null ? 2 : Math.min(2, Math.floor(budget / 25000))
       const spent = buy * 25000
       const items = params.get('group') === 'dead' || params.get('q') ? [] : [{ ...item, buy, spend: spent }]
-      return r.fulfill({ json: { today: '2026-12-24', horizon: Number(params.get('horizon')), budget,
+      return r.fulfill({ json: { today: '2026-12-24', strategy: params.get('strategy'), horizon: Number(params.get('horizon')), budget,
         remaining: budget == null ? null : budget - spent, estimated: 50000, spent, unresolved: 0,
-        counts: { all: 1, fast: 1, slow: 0, unknown: 0, buy: Number(buy > 0), dead: 0, needed: 1 },
+        counts: { urgent: 1, exposed: Number(!buy), all: 1, fast: 1, slow: 0, unknown: 0, buy: Number(buy > 0), dead: 0, needed: 1 },
         total: items.length, items, page: 1, limit: 20 } })
     })
     await page.goto('/')
     await page.getByRole('link', { name: 'Rencana belanja' }).click()
     await expect(page.getByText('Beli 2 dus')).toBeVisible()
+    await expect(page.getByLabel('Pembagian modal')).toHaveValue('daily')
+    await expect(page.getByLabel('Metode prediksi')).toHaveValue('rate')
+    await page.getByLabel('Metode prediksi').selectOption('auto')
     await page.getByLabel('Anggaran (Rp)').fill('30000')
     await page.getByText('Hitung rencana').click()
     await expect(page.getByText('Rp5.000', { exact: true })).toBeVisible()
@@ -39,6 +42,9 @@ for (const width of [360, 1280]) {
     await page.getByLabel('Anggaran (Rp)').fill('0')
     await page.getByText('Hitung rencana').click()
     await expect(page.getByText('Tertunda')).toBeVisible()
+    await page.getByText('Lihat yang masih berisiko').click()
+    await expect(page.getByLabel('Filter produk')).toHaveValue('exposed')
+    await page.getByLabel('Pembagian modal').selectOption('priority')
     failed = true
     await page.getByText('Hitung rencana').click()
     await expect(page.getByRole('alert')).toContainText('gagal')
