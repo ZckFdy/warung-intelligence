@@ -234,3 +234,22 @@ def test_zero_cost_and_limits(shop):
     assert result["unresolved"] == 1 and result["items"][0]["buy"] == 0
     for bad in ["budget=-1", "horizon=0", "horizon=91", "group=x", "page=0"]:
         assert client.get("/api/v1/restock?" + bad).status_code == 422
+
+
+def test_turnover_completed_days_and_weighted_stock(shop):
+    uri, today = shop
+    path = "/api/v1/turnover"
+    assert client.get(path).json()["turns"] is None
+    pid = stock("MODAL")
+    sell(pid, 4, "sold")
+    with psycopg.connect(uri) as db:
+        db.execute("SET LOCAL TIME ZONE 'Asia/Jakarta'")
+        db.execute("""UPDATE stock_movements SET occurred_at =
+                   current_date - CASE WHEN delta > 0 THEN 60 ELSE 15 END""")
+        db.execute("UPDATE sales SET occurred_at = current_date - 15")
+    sell(pid, 1, "today")
+    data = client.get(path).json()
+    assert data["capital"] == 20000
+    assert data["turns"] == 0.5
+    assert data["gross"] == 4000 and data["previous"] == 0
+    assert data["end"] == str(today - timedelta(days=1))

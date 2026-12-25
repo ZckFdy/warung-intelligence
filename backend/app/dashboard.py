@@ -22,14 +22,9 @@ def boundaries(day, period):
     return [start + timedelta(days=i * length) for i in range(-6, 2)]
 
 
-def overview(db, day, period, today):
-    edges = boundaries(day, period)
-    series = [dict(start=start, end=min(edges[i+1] - timedelta(days=1), today),
-                   revenue=0, receipts=0, cogs=0, expenses=0, loss=0)
-              for i, start in enumerate(edges[:-1])]
-    args = dict(first=edges[0], start=edges[-2], stop=series[-1]["end"] + timedelta(days=1))
+def daily_activity(db, first, stop):
     # Use the same line-level rounded costs as the daily financial report.
-    for row in db.execute(text("""
+    return db.execute(text("""
         WITH activity AS (
             SELECT s.occurred_at, i.subtotal AS revenue, i.cogs, 0 AS expenses,
                    0 AS loss, s.id AS receipt
@@ -52,7 +47,16 @@ def overview(db, day, period, today):
         SELECT occurred_at::date AS day, sum(revenue) AS revenue, sum(cogs) AS cogs,
                sum(expenses) AS expenses, sum(loss) AS loss, count(DISTINCT receipt) AS receipts
         FROM activity GROUP BY 1
-    """), args).mappings():
+    """), dict(first=first, stop=stop)).mappings()
+
+
+def overview(db, day, period, today):
+    edges = boundaries(day, period)
+    series = [dict(start=start, end=min(edges[i+1] - timedelta(days=1), today),
+                   revenue=0, receipts=0, cogs=0, expenses=0, loss=0)
+              for i, start in enumerate(edges[:-1])]
+    args = dict(first=edges[0], start=edges[-2], stop=series[-1]["end"] + timedelta(days=1))
+    for row in daily_activity(db, args["first"], args["stop"]):
         bucket = next(b for b in series if b["start"] <= row["day"] <= b["end"])
         for key in ("revenue", "cogs", "expenses", "loss", "receipts"):
             bucket[key] += int(row[key])
