@@ -109,7 +109,7 @@ export function Setup({role, checked}: {role: Role, checked: string}) {
     </details>}
     <details className="catalog paper mb-5 min-w-0 text-sm">
       <summary className="cursor-pointer font-bold text-brand"><Printer className="inline mr-2" size={18}/>Uji printer thermal</summary>
-      <p className="mt-3">Untuk printer Bluetooth mini, coba 32 karakter. Bagikan ke aplikasi printer Android. Jika tanda | di ujung garis pindah baris atau terpotong, pilih 28 atau 24 karakter. Ukuran tersimpan di browser ini.</p>
+      <p className="mt-3">Tekan Cetak iWare, lalu pilih IWARE ZJ-5809. Mulai dengan 32 karakter untuk kertas 58 mm. Jika tanda | di ujung garis pindah baris atau terpotong, pilih 28 atau 24 karakter. Ukuran tersimpan di browser ini.</p>
       <p className="mt-2">Uji ini tidak mencatat penjualan.</p>
       <ReceiptActions profile={profile ?? undefined} sale={{ id: 0, number: 'UJI CETAK - BUKAN TRANSAKSI', occurred_at: new Date().toISOString(),
         total: 7000, paid: 10000, change_due: 3000, items: [{ product_id: 0, code: 'TES', name: 'Contoh mi goreng', unit: 'pak', quantity: 2, unit_price: 3500, subtotal: 7000 }] }}/>
