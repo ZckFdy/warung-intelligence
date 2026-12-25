@@ -1,0 +1,19 @@
+.profit summary { cursor:pointer; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,42%) 12px; gap:8px; font-size:14px; align-items:center }
+.profit summary div+div { text-align:right }
+.profit summary::after { content:"⌄"; color:var(--db-muted) }
+.profit details[open] summary::after { transform:rotate(180deg) }
+.profit .negative,.profit .negative span { color:var(--color-brand) }
+.profit-detail { background:#f7f6f7; padding:6px 12px 12px; border-radius:12px; margin-top:10px }
+.profit-detail p { display:flex; justify-content:space-between; gap:10px }
+.profit button.db-line { width:100%; border-top:1px solid var(--db-line); margin-top:8px }
+.profit button:not(.db-tabs button) { min-height:44px }
+.profit input,.profit select { max-width:100%; min-width:0 }
+.profit form { font-size:14px }
+.profit label input { width:78px }
+.profit .db-stack form { margin:10px 0 }
+.profit form input { flex:1 }
+@media(max-width:670px) {
+  .profit .db-tabs button { padding-inline:4px }
+  .profit form button { width:auto }
+  .profit summary { font-size:13px }
+}

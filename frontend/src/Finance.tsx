@@ -152,6 +152,7 @@ export function Finance() {
   return <main className="wrap catalog py-8 sm:py-12">
     <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
       <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Keuangan</h1>
+      <a className="font-bold text-brand" href="#laba">Laba produk</a>
       <button className="primary" onClick={() => { setAdding(true); setNotice('') }}>
         <Plus size={17}/>{sessionStorage.getItem(storageKey) ? 'Lanjutkan pengeluaran' : 'Catat pengeluaran'}
       </button>

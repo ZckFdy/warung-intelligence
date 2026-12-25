@@ -134,7 +134,7 @@ export function Dashboard() {
     return () => { active = false }
   }, [period, anchor, revision])
   return <main className="overview">
-    <header className="db-line"><h1>Dashboard</h1><div className="db-line"><a href="#ml">Evaluasi ML</a><a href="#simulasi">Buka simulasi</a>
+    <header className="db-line"><h1>Dashboard</h1><div className="db-line"><a href="#laba">Laba produk</a><a href="#ml">Evaluasi ML</a><a href="#simulasi">Buka simulasi</a>
       <a className="restock-link" href="#restock">Rencana belanja</a></div></header>
     <div className="db-line db-tools">
       <div className="db-tabs">{(Object.keys(periods) as Period[]).map(k =>

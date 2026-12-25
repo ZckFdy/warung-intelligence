@@ -4,6 +4,14 @@ An Indonesian retail app for a family shop. Track shelf and warehouse stock, sel
 
 Sign in as Pemilik after [account setup](#local-accounts). The [local dashboard](http://127.0.0.1:5173/) reads the training database. The [practice dashboard](http://127.0.0.1:5173/#simulasi) uses separate synthetic scenarios and a December 31 stock snapshot.
 
+## H28 product profitability
+
+Open [Laba produk in practice](http://127.0.0.1:5122/#laba) from Dashboard or Keuangan as the owner. The read-only endpoint `GET /api/v1/profit` accepts `days` (1, 7, 30 or 90 including today in Jakarta), `threshold` (0–100, default 10), `group`, `q` and `page`. Filtering affects the list only.
+
+- Gross profit uses historical line revenue and rounded COGS. Full reversals and partial returns reduce both on the correction date. Expenses and inventory losses stay in the operating report. Negative profit can reflect returns from earlier periods. Margin requires positive net revenue and the low-margin filter uses the unrounded ratio.
+- ABC ranks positive gross profit descending with product code breaking ties. Cumulative contribution before the product determines its class, A below 80%, B from 80% to below 95%, C otherwise. Products with zero or negative profit remain unclassified.
+- Idle capital uses current non-expired units multiplied by current average cost, rounded per SKU. Products need a first receipt or opening stock at least 30 calendar days old counting today, and no remaining sales after corrections in the last 30 days. The window is independent of the profit period. This measures capital tied up, not a realized loss.
+
 ## H27 budget allocation
 
 Open [Rencana belanja in practice](http://127.0.0.1:5122/#restock) as owner. Set a budget and choose *Otomatis per produk* to use the selected forecast on eligible products for 7 or 30 days. The initial sales rate stays available for comparison. No purchases are created.
@@ -146,7 +154,7 @@ Assumptions include six packs for wholesale pricing, 80% cash probability, trans
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**Local demo · H27** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
+**Local demo · H28** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
 
 [Three-minute walkthrough and verification results](docs/demo.md) · [Synthetic forecasting experiment](ml/README.md)
 
