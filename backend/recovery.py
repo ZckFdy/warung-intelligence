@@ -55,7 +55,7 @@ def backup(source, mode):
     return path
 
 
-def restore(owner, path):
+def restore(owner, path, *, drill_mode=None):
     if path.parent.resolve() != DIRECTORY.resolve() or not path.name.endswith((".dump", ".dump.enc")) or not path.is_file() or path.is_symlink():
         raise ValueError("Choose a trusted local .dump filename")
     data = path.read_bytes()
@@ -68,7 +68,35 @@ def restore(owner, path):
     with psycopg.connect(admin.render_as_string(hide_password=False), autocommit=True) as db:
         db.execute(sql.SQL("CREATE DATABASE {} OWNER {}").format(
             sql.Identifier(target.database), sql.Identifier(owner.username)))
-    print("New database", target.database)
+    if drill_mode is None:
+        print("New database", target.database)
+    try:
+        restore_archive(target, data)
+        if drill_mode is not None:
+            from app.products import database
+            from readiness import inspect_store
+
+            app_url = url(".env", "DATABASE_URL")
+            if app_url.port != owner.port or app_url.host != owner.host:
+                raise ValueError("Use the same local cluster")
+            runtime = app_url.set(database=target.database)
+            engine = database(runtime.render_as_string(hide_password=False))
+            try:
+                with engine.begin() as db:
+                    result = inspect_store(db, drill_mode == "practice")
+                if not result["passed"]:
+                    raise RuntimeError(result["differences"])
+                print("Restored checks passed", result["counts"])
+            finally:
+                engine.dispose()
+    finally:
+        # Only the randomly named database created above belongs to this drill.
+        if drill_mode is not None:
+            with psycopg.connect(admin.render_as_string(hide_password=False), autocommit=True) as db:
+                db.execute(sql.SQL("DROP DATABASE {}").format(sql.Identifier(target.database)))
+
+
+def restore_archive(target, data):
     run("pg_restore", target, "--exit-on-error", "--single-transaction", "--no-owner", data=data)
     with psycopg.connect(target.render_as_string(hide_password=False)) as db:
         result = db.execute("""
@@ -86,7 +114,7 @@ def restore(owner, path):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["init", "backup", "restore"])
+    parser.add_argument("action", choices=["init", "backup", "restore", "drill"])
     parser.add_argument("source", nargs="?", help="main or practice for backup, trusted dump filename for restore")
     args = parser.parse_args()
     if args.action == "init":
@@ -98,6 +126,8 @@ if __name__ == "__main__":
     if args.action == "restore":
         restore(owner, DIRECTORY / args.source)
     elif args.source in ("main", "practice") and owner.database != NAME:
-        backup(owner if args.source == "main" else owner.set(database=NAME), args.source)
+        path = backup(owner if args.source == "main" else owner.set(database=NAME), args.source)
+        if args.action == "drill":
+            restore(owner, path, drill_mode=args.source)
     else:
         parser.error("Choose main or practice")
