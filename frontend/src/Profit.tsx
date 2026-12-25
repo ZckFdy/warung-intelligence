@@ -59,7 +59,7 @@ export function Profit() {
   const idle = params.group === 'idle'
   return <main className="overview profit">
     <header className="db-line"><h1>Laba produk</h1><div className="db-line">
-      <a href="#dashboard">Dashboard</a><a href="#keuangan">Keuangan</a>
+      <a href="#keranjang">Pola belanja</a><a href="#dashboard">Dashboard</a><a href="#keuangan">Keuangan</a>
     </div></header>
     <div className="db-tools db-line">
       <div className="db-tabs">{[1,7,30,90].map(n => <button key={n} aria-pressed={+params.days === n}
