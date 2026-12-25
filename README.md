@@ -4,6 +4,14 @@ An Indonesian retail app for a family shop. Track shelf and warehouse stock, sel
 
 Sign in as Pemilik after [account setup](#local-accounts). The [local dashboard](http://127.0.0.1:5173/) reads the training database. The [practice dashboard](http://127.0.0.1:5173/#simulasi) uses separate synthetic scenarios and a December 31 stock snapshot.
 
+## H33 · Cetak Bluetooth iWare ZJ-5809
+
+Buka [Status sistem latihan](http://127.0.0.1:5122/#status) di laptop. Nyalakan printer dan buka **Uji printer thermal**. Pilih **Pratinjau dan ukuran kertas**, mulai dengan 32 karakter untuk kertas 58 mm. Tekan **Cetak iWare** dan pilih **IWARE ZJ-5809** pada dialog browser. Pastikan kedua tanda | berada di satu baris, lalu periksa total Rp7.000 dan kembalian Rp3.000. Jika terpotong, ulangi dengan 28 atau 24 karakter. Uji ini tidak membuat transaksi kasir.
+
+Cetak iWare menggunakan [Web Bluetooth](https://developer.chrome.com/docs/capabilities/bluetooth) dengan layanan BLE 18F0 dan karakteristik tulis 2AF1 yang terdeteksi pada unit ini. Tombol mengirim teks ASCII dalam potongan maksimum 20 byte, dengan batas 32 karakter per baris untuk mode langsung. Huruf beraksen disederhanakan dan simbol yang tidak didukung bisa menjadi tanda tanya. Periksa hasil fisik setelah pengiriman, terutama jika koneksi terputus. Aplikasi tidak mengulang pengiriman otomatis.
+
+Jika printer tidak muncul, periksa daya, izin Bluetooth dan sambungan ke aplikasi atau HP lain. Muat ulang halaman untuk memilih ulang. **Cetak** tetap membuka dialog cetak biasa. **Bagikan struk** dan **Salin** tetap tersedia untuk aplikasi printer Android.
+
 ## H32 · Menyiapkan toko di Windows
 
 Pada laptop yang sudah dikonfigurasi, klik dua kali **Lismatrix-Latihan.cmd** untuk data contoh atau **Lismatrix-Toko.cmd** untuk database utama. Peluncur memakai PostgreSQL lokal di port 15432, Python backend dan Vite yang sudah terpasang. Layanan yang sudah aktif dipakai kembali. Menutup browser tidak menghentikan server. Gunakan hanya pada laptop lokal ini. Untuk memeriksa layanan tanpa membuka browser, gunakan `.\tools\start-store.ps1 -NoBrowser` dan tambahkan `-Practice` untuk latihan.
@@ -186,7 +194,7 @@ Assumptions include six packs for wholesale pricing, 80% cash probability, trans
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**Local demo · H32** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
+**Local demo · H33** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
 
 [Three-minute walkthrough and verification results](docs/demo.md) · [Synthetic forecasting experiment](ml/README.md)
 
