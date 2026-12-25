@@ -4,6 +4,15 @@ An Indonesian retail app for a family shop. Track shelf and warehouse stock, sel
 
 Sign in as Pemilik after [account setup](#local-accounts). The [local dashboard](http://127.0.0.1:5173/) reads the training database. The [practice dashboard](http://127.0.0.1:5173/#simulasi) uses separate synthetic scenarios and a December 31 stock snapshot.
 
+## H35 · Lismatrix Intelligence
+
+Masuk sebagai pemilik dan buka **Dashboard → Lismatrix Intelligence**. Gunakan tombol muat ulang setelah transaksi atau penerimaan barang. Ringkasan hanya membaca data. Saran tidak membuat pesanan, mengubah harga, atau memindahkan stok.
+
+- **Segera isi stok** menampilkan hingga lima prioritas dengan cakupan di bawah tiga hari. Rencana tujuh hari memakai laju penjualan historis hingga hari ini, tanpa batas anggaran. Periksa kemasan dan harga terbaru sebelum memesan.
+- **Tunda pembelian** mengurutkan hingga lima produk menurut modal tertahan pada stok layak jual tanpa penjualan bersih selama 30 hari. Jumlah dan nilai ringkasan mencakup seluruh produk yang lolos.
+- **Uji penempatan rak** memilih hingga tiga pasangan Apriori dari 90 hari termasuk hari ini, minimal sepuluh struk bersama dan lift di atas satu. Periksa laba dan stok sebelum menguji promosi. Hubungan pembelian tidak menjamin efek diskon.
+- **Perputaran stok** membagi HPP bersih 30 hari penuh sampai kemarin WIB dengan rata-rata nilai saldo fisik akhir hari pada biaya rata-rata saat ini. Ini estimasi, termasuk stok kedaluwarsa yang masih tercatat. Laba kotor memperhitungkan retur dan pembatalan pada tanggal pencatatan. Perbandingan membutuhkan 60 hari sejak mutasi pertama, dengan asumsi pencatatan berkelanjutan.
+
 ## H34 · Cetak otomatis dan salinan struk
 
 Di [Kasir latihan](http://127.0.0.1:5122/#kasir), pilih **Aktifkan cetak otomatis** dan pilih IWARE ZJ-5809. Periksa indikator koneksi. Fitur ini mati secara bawaan dan hanya aktif di tab yang terhubung. Matikan dari Kasir, keluar dari akun atau muat ulang halaman untuk memutuskan koneksi.
@@ -204,7 +213,7 @@ Assumptions include six packs for wholesale pricing, 80% cash probability, trans
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**Local demo · H34** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
+**Local demo · H35** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
 
 [Three-minute walkthrough and verification results](docs/demo.md) · [Synthetic forecasting experiment](ml/README.md)
 
