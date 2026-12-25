@@ -5,6 +5,7 @@ from decimal import Decimal, ROUND_HALF_UP
 import os
 from pathlib import Path
 from random import Random
+from getpass import getpass
 import sys
 
 from alembic import command
@@ -18,19 +19,22 @@ from app.accounts import set_password
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent))
-from simulation.generate import catalog
+from simulation.patterns import products as scenario_products, Shopper, volumes
 
-NAME = "lismatrix_practice_h22"
+LEGACY = "lismatrix_practice_h22"
+SCENARIO = "lismatrix_practice_h30"
+ACTIVE = ROOT / ".local/h30-active"
+NAME = SCENARIO if ACTIVE.is_file() else LEGACY
 
 
 def seed(db):
     db.execute("SET LOCAL TIME ZONE 'Asia/Jakarta'")
-    if db.info.dbname != NAME or db.execute("SELECT EXISTS (SELECT FROM products)").fetchone()[0]:
-        raise RuntimeError("Requires an empty H22 practice database")
+    if db.info.dbname != SCENARIO or db.execute("SELECT EXISTS (SELECT FROM products)").fetchone()[0]:
+        raise RuntimeError("Requires an empty H30 practice database")
     start = db.execute("SELECT current_date - 365").fetchone()[0]
     rng = Random(22)
-    products = dict(enumerate(catalog(), 1))
-    popular = [i for i, p in products.items() if not p["name"].startswith("Demo")] + rng.sample(list(products), 60)
+    products = scenario_products()
+    shopper = Shopper(products)
     suppliers = ["Demo " + x for x in ("Makmur", "Sentosa", "Sejahtera", "Abadi", "Bersama", "Utama")]
     rows = defaultdict(list)
     stock = defaultdict(int)
@@ -62,15 +66,14 @@ def seed(db):
         rows["products"].append((p["code"], p["name"], p["category"], "pak", p["retail"], 5, 6, p["wholesale"]))
         receive(i, rng.randint(3, 14), datetime.combine(start, datetime.min.time()).replace(hour=7), 0)
 
-    for day in range(365):
+    for day, count in enumerate(volumes(start)):
         opening = datetime.combine(start + timedelta(days=day), datetime.min.time()).replace(hour=7)
         rows["expenses"].append((request("expense", opening), "Operasional", rng.randint(10, 35)*1000, opening))
-        for minute in sorted(rng.sample(range(2, 900), 30)):
+        for minute in sorted(rng.sample(range(2, 900), count)):
             when = opening + timedelta(minutes=minute)
             total = 0
             sale = len(rows["sales"]) + 1
-            pool = popular if rng.random() < .65 else list(products)
-            for i in rng.sample(pool, rng.choice([1, 1, 2, 2, 3, 4])):
+            for i in shopper.basket(opening.date()):
                 p = products[i]
                 qty = rng.choice([1, 1, 1, 2, 3, 6])
                 if stock[i] < qty:
@@ -140,26 +143,29 @@ def url(path, key):
     return value
 
 
-def practice_url(value):
-    return value.set(database=NAME).render_as_string(hide_password=False)
+def practice_url(value, name=NAME):
+    return value.set(database=name).render_as_string(hide_password=False)
 
 
-def create():
+def create(prompt=getpass):
     admin = url(".local/admin.env", "ADMIN_DATABASE_URL")
     owner = url(".local/migration.env", "MIGRATION_DATABASE_URL")
     if admin.port != owner.port:
         raise RuntimeError("Use the same local cluster")
     with psycopg.connect(admin.render_as_string(hide_password=False), autocommit=True) as db:
-        db.execute(sql.SQL("CREATE DATABASE {} OWNER {}").format(sql.Identifier(NAME), sql.Identifier(owner.username)))
-    os.environ["MIGRATION_DATABASE_URL"] = practice_url(owner)
+        db.execute(sql.SQL("CREATE DATABASE {} OWNER {}").format(sql.Identifier(SCENARIO), sql.Identifier(owner.username)))
+    os.environ["MIGRATION_DATABASE_URL"] = practice_url(owner, SCENARIO)
     command.upgrade(Config(str(ROOT / "alembic.ini")), "head")
-    with psycopg.connect(practice_url(owner)) as db:
+    with psycopg.connect(practice_url(owner, SCENARIO)) as db:
+        if db.info.dbname != SCENARIO:
+            raise RuntimeError("Unexpected practice database")
+        db.execute("UPDATE store_mode SET practice=true WHERE singleton")
         for grant in sorted(ROOT.glob("grant_*.sql")):
             db.execute(grant.read_text(encoding="utf8"))
         seed(db)
-        from getpass import getpass
         for role in ("owner", "helper"):
-            set_password(db, role, getpass("Practice password for " + role + " "))
+            set_password(db, role, prompt("Practice password for " + role + " "))
+    ACTIVE.touch()
 
 
 if __name__ == "__main__":

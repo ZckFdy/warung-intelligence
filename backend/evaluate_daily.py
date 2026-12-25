@@ -4,7 +4,7 @@ from pathlib import Path
 
 from app.evaluation import evaluate
 from app.products import database
-from practice import NAME, url
+from practice import NAME, SCENARIO, url
 from sqlalchemy import text
 
 
@@ -13,7 +13,7 @@ def archive(mode):
     if mode == "practice":
         source = source.set(database=NAME)
     engine = database(source.render_as_string(hide_password=False))
-    folder = Path(__file__).resolve().parent / ".local/evaluations" / mode
+    folder = Path(__file__).resolve().parent / ".local/evaluations" / ("practice-h30" if mode == "practice" and NAME == SCENARIO else mode)
     folder.mkdir(exist_ok=True, parents=True)
     for horizon in (7, 30):
         with engine.begin() as db:
