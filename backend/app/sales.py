@@ -38,7 +38,8 @@ class Sale(BaseModel):
 
 def receipt(db, sale_id):
     header = db.execute(text("""
-        SELECT id, number, occurred_at, total, paid, change_due, customer, credit, transfer FROM sales WHERE id = :id
+        SELECT s.id,s.number,s.occurred_at,s.total,s.paid,s.change_due,s.customer,s.credit,s.transfer,
+               r.staff_role AS cashier FROM sales s JOIN requests r ON r.id=s.request_id WHERE s.id=:id
     """), {"id": sale_id}).mappings().first()
     if not header:
         return JSONResponse(status_code=404, content={
@@ -131,6 +132,21 @@ def checkout(sale: Sale, response: Response, role: str = Depends(authorize),
         return JSONResponse(status_code=exc.status, content={
             "code": exc.code, "message": exc.message, **exc.details,
         })
+    except SQLAlchemyError:
+        return unavailable()
+
+
+@router.get("/sales/latest")
+def latest_sale(role: str = Depends(authorize)):
+    """Only the caller's latest sale. Include refunds and never create a payment."""
+    try:
+        with catalog_connection() as db:
+            db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
+            latest = db.scalar(text("""
+                SELECT s.id FROM sales s JOIN requests r ON r.id=s.request_id
+                WHERE r.staff_role=:role ORDER BY s.occurred_at DESC,s.id DESC LIMIT 1
+            """), {"role": role})
+            return receipt(db, latest) if latest is not None else None
     except SQLAlchemyError:
         return unavailable()
 

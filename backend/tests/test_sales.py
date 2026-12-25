@@ -62,6 +62,24 @@ def test_receipt_history_retry_and_cost(stock):
     assert sell("new", line).json()["sale_price"] == 4000
 
 
+def test_latest_sale_is_per_role_and_read_only(stock, monkeypatch):
+    from app.auth import authorize
+    path = url + "/latest"
+    assert client.get(path).json() is None
+    owner_sale = sell("owner", line).json()
+    assert owner_sale["cashier"] == "owner"
+    monkeypatch.setitem(app.dependency_overrides, authorize, lambda: "helper")
+    assert client.get(path).json() is None
+    helper_sale = sell("helper", line).json()
+    assert client.get(path).json() == helper_sale
+    monkeypatch.setitem(app.dependency_overrides, authorize, lambda: "owner")
+    assert client.get(path).json() == owner_sale
+    assert history()["quantity"] == 4
+    assert reverse("cancel-latest", owner_sale).status_code == 201
+    assert client.get(path).json()["reversal"]["kind"] == "return"
+    assert history()["quantity"] == 7
+
+
 def test_competing_sales(stock):
     assert sell("first", line).status_code == 201
     with ThreadPoolExecutor(2) as pool:
