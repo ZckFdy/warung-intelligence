@@ -1,9 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Copy, Printer, Share2 } from 'lucide-react'
 import type { SaleReceipt } from './SaleProof'
-import { date, money } from './shop'
+import { date, money, read } from './shop'
 
-function receiptText(sale: SaleReceipt, width: number) {
+export type Profile = { name: string, address: string, contact: string, footer: string, confirmed: boolean }
+const widths = [24, 28, 32, 42, 48]
+
+function receiptText(sale: SaleReceipt, width: number, profile?: Profile) {
   const lines: string[] = []
   const divider = '-'.repeat(width)
   function line(value: string) {
@@ -17,7 +20,11 @@ function receiptText(sale: SaleReceipt, width: number) {
       line(price)
     } else line(label.padEnd(width - price.length) + price)
   }
-  line('Lismatrix')
+  if (import.meta.env.MODE === 'practice') line('LATIHAN - DATA FIKTIF')
+  line(profile?.name || 'Lismatrix')
+  if (profile?.address) line(profile.address)
+  if (profile?.contact) line(profile.contact)
+  if (!sale.id) line('|' + '1234567890'.repeat(5).slice(0, width-2) + '|')
   line(sale.number)
   line(date(sale.occurred_at))
   line(divider)
@@ -43,15 +50,25 @@ function receiptText(sale: SaleReceipt, width: number) {
     amount('Sisa penjualan', sale.total - sale.partials.reduce((n,r) => n+r.amount,0))
     line(divider)
   }
-  line('Terima kasih')
+  line(profile?.footer ?? 'Terima kasih')
   return lines.join('\n')
 }
 
-export function ReceiptActions({ sale }: { sale: SaleReceipt }) {
-  const [width, setWidth] = useState(() => localStorage.getItem('lismatrix.paper') === '48' ? 48 : 32)
+export function ReceiptActions({ sale, profile }: { sale: SaleReceipt, profile?: Profile }) {
+  const [loaded, setLoaded] = useState<Profile | null>()
+  useEffect(() => {
+    if (!sale.id) return
+    let active = true
+    read('store').then(data => { if (active) setLoaded(data) }).catch(() => { if (active) setLoaded(null) })
+    return () => { active = false }
+  }, [sale.id])
+  const [width, setWidth] = useState(() => {
+    const saved = Number(localStorage.getItem('lismatrix.paper'))
+    return widths.includes(saved) ? saved : 32
+  })
   const [notice, setNotice] = useState('')
   const [preview, setPreview] = useState(false)
-  const text = receiptText(sale, width)
+  const text = receiptText(sale, width, profile ?? loaded ?? undefined)
 
   async function share() {
     setNotice('')
@@ -84,19 +101,19 @@ export function ReceiptActions({ sale }: { sale: SaleReceipt }) {
   }
 
   return <div className="mt-4 border-t border-neutral-200 pt-4">
-    <div className="flex flex-wrap items-center gap-3">
+    {loaded === null && <p>Profil gagal dimuat. Struk memakai nama Lismatrix.</p>}
+    <fieldset disabled={!!sale.id && loaded === undefined} className="flex flex-wrap items-center gap-3">
       <button type="button" className="primary" onClick={share}><Share2 size={16}/>Bagikan struk</button>
       <button type="button" className="flex items-center gap-2 text-brand" onClick={copy}><Copy size={16}/>Salin</button>
       <button type="button" className="flex items-center gap-2 text-brand" onClick={print}><Printer size={16}/>Cetak</button>
-    </div>
+    </fieldset>
     <p className="my-3 text-xs text-slate-600">Untuk printer Bluetooth Android, bagikan ke Thermer jika tersedia atau tempel teks struk di aplikasi printer.</p>
     {notice && <p role="status" className="my-2 text-sm">{notice}</p>}
     <details onToggle={e => setPreview(e.currentTarget.open)}>
       <summary className="cursor-pointer text-sm font-bold">Pratinjau dan ukuran kertas</summary>
       <label className="my-3">Lebar struk
         <select value={width} onChange={e => { setWidth(Number(e.target.value)); localStorage.setItem('lismatrix.paper', e.target.value) }}>
-          <option value="32">58 mm · 32 karakter</option>
-          <option value="48">80 mm · 48 karakter</option>
+          {widths.map(n => <option key={n} value={n}>{n} karakter{n === 32 ? ' · coba untuk 58 mm' : n === 48 ? ' · coba untuk 80 mm' : ''}</option>)}
         </select>
       </label>
       {preview && <pre className="overflow-auto bg-neutral-50 p-2 text-xs">{text}</pre>}

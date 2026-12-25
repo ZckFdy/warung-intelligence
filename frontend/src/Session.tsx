@@ -29,6 +29,7 @@ export function Account({ role }: { role: Role }) {
 
 export function Session({ children }: { children: (role: Role) => ReactNode }) {
   const [role, setRole] = useState<Role | null>()
+  const [changedPassword, setChangedPassword] = useState(false)
   const [choice, setChoice] = useState<Role>('owner')
   const [visible, setVisible] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -37,6 +38,11 @@ export function Session({ children }: { children: (role: Role) => ReactNode }) {
   useEffect(() => {
     let active = true
     const end = () => { setRole(null); setVisible(false); setError('') }
+    const passwordChanged = () => {
+      if (role) setChoice(role)
+      setChangedPassword(true)
+      end()
+    }
     const changed = (event: StorageEvent) => {
       if (event.key === 'lismatrix.authChange') location.reload()
     }
@@ -56,11 +62,13 @@ export function Session({ children }: { children: (role: Role) => ReactNode }) {
     if (role === undefined) void check()
     const timer = role ? window.setInterval(check, 60000) : undefined
     window.addEventListener('session-ended', end)
+    window.addEventListener('password-changed', passwordChanged)
     window.addEventListener('storage', changed)
     return () => {
       active = false
       clearInterval(timer)
       window.removeEventListener('session-ended', end)
+      window.removeEventListener('password-changed', passwordChanged)
       window.removeEventListener('storage', changed)
     }
   }, [role])
@@ -78,6 +86,7 @@ export function Session({ children }: { children: (role: Role) => ReactNode }) {
       if (!res.ok || (await res.json()).role !== choice) throw new Error()
       announce()
       setVisible(false)
+      setChangedPassword(false)
       setRole(choice)
     } catch { setError('Gagal masuk. Periksa koneksi ke server.') }
     finally { setBusy(false) }
@@ -89,6 +98,7 @@ export function Session({ children }: { children: (role: Role) => ReactNode }) {
     <form onSubmit={login} className="paper">
       <div className="brand"><Store size={28}/>Lismatrix</div>
       <h1 className="text-2xl font-extrabold tracking-tight">Masuk ke toko</h1>
+      {changedPassword && <p role="status">Kata sandi diperbarui. Silakan masuk kembali.</p>}
       <fieldset disabled={busy}>
         <legend>Pilih akun</legend>
         <div className="roles">{(['owner', 'helper'] as const).map(key =>
