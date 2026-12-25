@@ -66,6 +66,24 @@ def test_budget_priorities_and_filters(shop):
     assert client.get("/api/v1/products/2/movements").json()["quantity"] == 2
 
 
+def test_daily_budget_funds_both_before_second_day(shop):
+    for code in ("A", "B"):
+        sell(stock(code), 10, code + "sold")
+    base = read(horizon=7, budget=50000)
+    assert [p["buy"] for p in base["items"]] == [2, 0]
+    opts = dict(horizon=7, budget=50000, strategy="daily", method="auto")
+    daily = read(**opts)
+    assert [p["buy"] for p in daily["items"]] == [1, 1]
+    assert daily["spent"] == daily["suppliers"][0]["total"] == 50000
+    assert read(**opts, q="B")["items"][0]["after"] == 1
+    assert read(**opts, group="exposed")["total"] == 2
+    assert read(strategy="daily", budget=150000, group="exposed")["total"] == 0
+    assert read(strategy="daily", budget=150000, group="urgent")["total"] == 2
+    assert read(strategy="daily", budget=0)["spent"] == 0
+    assert read(strategy="daily")["spent"] == daily["estimated"]
+    assert client.get("/api/v1/restock?strategy=bad").status_code == 422
+
+
 def test_history_expiry_and_days_with_sales(shop):
     uri, today = shop
     pid = stock("MI")

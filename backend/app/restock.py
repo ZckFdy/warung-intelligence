@@ -65,7 +65,7 @@ def suggest(row, lots, today, horizon, forecast=None, method='rate'):
             issue = "limit"
     return dict(id=row.id, code=row.code, name=row.name, unit=row.unit, speed=speed,
                 active=row.active, sold=sold, days=days, forecast=forecast, applied=applied,
-                usable=usable, shelf=shelf,
+                usable=usable, shelf=shelf, demand=demand, period=period, effective=effective,
                 expired=expired, at_risk=usable - effective, minimum=row.minimum_stock,
                 coverage=coverage, target=target, need=need, packs=packs, factor=factor,
                 pack_unit=row.pack_unit or row.unit, price=row.unit_cost, issue=issue,
@@ -103,7 +103,40 @@ def forecasts(db, today, rows, horizon):
             for pid, result in zip(ids, results)}
 
 
-def plan(db, horizon, budget, method):
+def allocate(items, horizon, budget, strategy):
+    """Reserve whole packs in daily rounds, then fill any minimum-stock gaps."""
+    spent = 0
+    candidates = [i for i in items if i["need"] and not i["issue"]]
+    for i in items:
+        i["buy"] = i["spend"] = 0
+    rounds = range(1, horizon + 1) if strategy == "daily" and budget is not None else ()
+    for day in (*rounds, None):
+        for i in candidates:
+            packs = i["packs"]
+            if day is not None:
+                units = ceil_ratio(i["demand"] * day, i["period"])
+                packs = ceil_ratio(max(0, units - i["effective"]), i["factor"])
+            extra = packs - i["buy"]
+            if budget is not None:
+                extra = min(extra, (budget - spent) // i["price"])
+            i["buy"] += extra
+            i["spend"] += extra * i["price"]
+            spent += extra * i["price"]
+        if budget == spent:
+            break
+    for i in items:
+        units = i.pop("effective") + i["buy"] * i["factor"]
+        demand, period = i.pop("demand"), i.pop("period")
+        after = Fraction(units * period, demand) if demand else None
+        i["urgent"] = bool(demand and i["coverage"] < min(3, horizon))
+        i["exposed"] = bool(demand and after < min(3, horizon))
+        i["after"] = float(after) if demand else None
+        if demand:
+            i["coverage"] = float(i["coverage"])
+    return spent
+
+
+def plan(db, horizon, budget, method, strategy):
     today = db.scalar(text("SELECT current_date"))
     lots = {}
     for lot in db.execute(text("""
@@ -138,44 +171,39 @@ def plan(db, horizon, budget, method):
     items.sort(key=lambda r: (not r["need"], r["coverage"] is None, r["coverage"],
                               -r["active"], r["code"]))
     prices = recent_prices(db)
-    total = spent = 0
     for item in items:
         compare_prices(item, prices.get(item["id"], {}))
-        coverage = item["coverage"]
-        item["coverage"] = float(coverage) if coverage is not None else None
-        total += item["cost"] or 0
-        packs = 0 if item["issue"] else item["packs"]
-        if budget is not None and packs:
-            packs = min(packs, (budget - spent) // item["price"])
-        item["buy"] = packs
-        item["spend"] = packs * (item["price"] or 0)
-        spent += item["spend"]
+    total = sum(i["cost"] or 0 for i in items)
+    spent = allocate(items, horizon, budget, strategy)
     return today, items, total, spent
 
 
 @router.get("/restock")
 def restock(response: Response, method: Method = "rate", horizon: int = Query(7, ge=1, le=90),
             budget: int | None = Query(None, ge=0, le=MAX_RUPIAH),
-            group: Literal["all", "needed", "buy", "forecast", "fast", "slow", "dead", "unknown"] = "all",
+            strategy: Literal["daily", "priority"] = "priority",
+            group: Literal["urgent", "exposed", "all", "needed", "buy", "forecast", "fast", "slow", "dead", "unknown"] = "all",
             q: str = Query("", max_length=100), page: int = Query(1, ge=1, le=1000000)):
     response.headers["Cache-Control"] = "no-store"
     try:
         with catalog_connection() as db:
             db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
             db.execute(text("SET LOCAL TIME ZONE 'Asia/Jakarta'"))
-            today, items, total, spent = plan(db, horizon, budget, method)
+            today, items, total, spent = plan(db, horizon, budget, method, strategy)
     except SQLAlchemyError:
         return unavailable()
     counts = {k: sum(i["speed"] == k for i in items) for k in ("fast", "slow", "dead", "unknown")}
-    counts.update(forecast=sum(i["forecast"] is not None for i in items),
+    counts.update(urgent=sum(i["urgent"] for i in items), exposed=sum(i["exposed"] for i in items),
+                  forecast=sum(i["forecast"] is not None for i in items),
                   applied=sum(i["applied"] is not None for i in items), all=len(items), needed=sum(i["need"] > 0 for i in items),
                   buy=sum(i["buy"] > 0 for i in items))
     needle = q.strip().casefold()
     matches = [i for i in items if (group in ("all", i["speed"]) or
+               (group in ("urgent", "exposed") and i[group]) or
                (group == "forecast" and i["forecast"] is not None) or (group == "needed" and i["need"]) or (group == "buy" and i["buy"]))
                and needle in (i["code"] + " " + i["name"]).casefold()]
     size = 20
-    return dict(today=today, method=method, horizon=horizon, budget=budget, counts=counts,
+    return dict(today=today, strategy=strategy, method=method, horizon=horizon, budget=budget, counts=counts,
                 suppliers=shopping_lists(items), saving=sum(i["saving"] for i in items),
                 estimated=total, spent=spent, unresolved=sum(bool(i["issue"]) for i in items),
                 remaining=None if budget is None else budget-spent, total=len(matches),
