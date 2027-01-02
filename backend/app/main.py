@@ -10,6 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.intelligence import router as intelligence_router
+from app.scan import router as scan_router
 from app.store import router as store_router
 from app.baskets import router as baskets_router
 from app.profit import router as profit_router
@@ -46,7 +47,7 @@ async def lifespan(app):
 
 app = FastAPI(title="Lismatrix", lifespan=lifespan)
 app.include_router(auth_router, prefix="/api/v1")
-for protected in (router, catalog_router, purchase_router, sales_router, finance_router, locations_router, credit_router, counts_router, dashboard_router, restock_router, excel_router, reversal_router, evaluation_router, profit_router, baskets_router, store_router, intelligence_router):
+for protected in (router, catalog_router, purchase_router, sales_router, finance_router, locations_router, credit_router, counts_router, dashboard_router, restock_router, excel_router, reversal_router, evaluation_router, profit_router, baskets_router, store_router, intelligence_router, scan_router):
     app.include_router(protected, prefix="/api/v1", dependencies=[Depends(authorize)])
 
 

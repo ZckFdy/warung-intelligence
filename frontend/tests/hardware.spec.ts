@@ -1,6 +1,6 @@
 import { test, expect } from './owner'
 
-test('camera decodes EAN-13 locally, stops and searches an exact barcode', async ({ page }) => {
+async function barcodeCamera(page: import('@playwright/test').Page) {
   await page.setViewportSize({ width: 360, height: 800 })
   await page.addInitScript(() => {
     Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: async () => {
@@ -23,6 +23,10 @@ test('camera decodes EAN-13 locally, stops and searches an exact barcode', async
       return stream
     } })
   })
+}
+
+test('camera decodes EAN-13 locally, stops and searches an exact barcode', async ({ page }) => {
+  await barcodeCamera(page)
   await page.route('**/api/v1/products?*', route => {
     const barcode = new URL(route.request().url()).searchParams.get('barcode')
     const items = barcode === '4006381333931' ? [{ id: 1, code: 'MI', name: 'Mi Demo', quantity: 5, sale_price: 3500, unit: 'pcs' }] : []
@@ -80,4 +84,68 @@ test('share, copy and print only the saved sale without posting again', async ({
   expect(result.shared).toEqual(result.printed)
   expect(result.shared!.split('\n').every(line => line.length <= 32)).toBeTruthy()
   expect(writes).toBe(1)
+})
+
+test('counting pauses between reads, combines packages, reviews before saving', async ({page}) => {
+  await barcodeCamera(page)
+  await page.route('**/api/v1/products?*', route => route.fulfill({json:{items:[],total:0}}))
+  await page.route('**/api/v1/scan/lookup/4006381333931', route => route.fulfill({json:{name:'Mi goreng',brand:'Demo'}}))
+  let writes = 0
+  await page.route('**/api/v1/scan', route => {
+    writes++
+    expect(route.request().postDataJSON()).toMatchObject({barcode:'4006381333931',pack_barcode:'001',case_barcode:'002',
+      shelf:8,warehouse:40,cost:2500,sale_price:3500})
+    return route.fulfill({status:201,json:{quantity:48}})
+  })
+  await page.goto('/#katalog')
+  await page.getByText('Daftar lewat scan').click()
+  const form = page.getByRole('dialog',{name:'Registrasi lewat scan'})
+  await form.getByRole('checkbox').check()
+  await form.getByText('Buka kamera').click()
+  await expect(form.getByLabel('Nama barang')).toHaveValue('Mi goreng',{timeout:12000})
+  await form.getByLabel('Harga jual').fill('3500')
+  await form.getByText('Kemasan renteng dan dus').click()
+  await form.getByLabel('Isi 1 renteng').fill('5')
+  await form.getByLabel('Barcode renteng').fill('001')
+  await form.getByLabel('Isi 1 dus').fill('40')
+  await form.getByLabel('Barcode dus').fill('002')
+  await form.getByText('Hitung lagi').click()
+  await expect(page.getByText(/Total 2 pcs/)).toBeVisible()
+  await page.getByText('Pindai berikutnya').click()
+  await expect(page.getByText(/Total 3 pcs/)).toBeVisible()
+  await page.getByText('Selesai',{exact:true}).click()
+  await form.getByLabel('Rak · Renteng').fill('1')
+  await form.getByLabel('Gudang · Dus').fill('1')
+  await form.getByLabel('Harga pada nota per').selectOption('2')
+  await form.getByLabel('Harga beli').fill('100000')
+  await form.getByText('Tinjau hitungan').click()
+  expect(writes).toBe(0)
+  expect(await form.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+  await form.getByText('Simpan stok awal').click()
+  await expect(form.getByText(/tersimpan · 48 pcs/)).toBeVisible()
+  expect(writes).toBe(1)
+})
+
+test('local OCR reads a sample price only after the owner selects it', async ({page}) => {
+  await page.route('**/api/v1/products?*', route=>route.fulfill({json:{items:[],total:0}}))
+  await page.goto('/#katalog')
+  await page.getByText('Daftar lewat scan').click()
+  await page.getByLabel('Barcode satuan').fill('00123')
+  await page.getByText('Periksa barcode').click()
+  await page.getByText('Baca harga dari nota').click()
+  const png = await page.evaluate(() => {
+    const c = document.createElement('canvas')
+    c.width=900; c.height=240
+    const ctx=c.getContext('2d')!
+    ctx.fillStyle='white'; ctx.fillRect(0,0,900,240)
+    ctx.fillStyle='black'; ctx.font='bold 58px Arial'
+    ctx.fillText('MI GORENG    2500',50,140)
+    return c.toDataURL().split(',')[1]
+  })
+  await page.locator('.nota input').setInputFiles({name:'nota.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')})
+  const pick = page.getByText('Pakai Rp2.500')
+  await expect(pick).toBeVisible({timeout:18000})
+  await expect(page.getByLabel('Harga beli')).toHaveValue('')
+  await pick.click()
+  await expect(page.getByLabel('Harga beli')).toHaveValue('2500')
 })

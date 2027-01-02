@@ -16,7 +16,7 @@ BARCODE = r"^[A-Za-z0-9._/-]{1,64}$"
 
 
 def barcode_conflict(exc):
-    if getattr(getattr(exc.orig, "diag", None), "constraint_name", None) == "product_barcode_unique":
+    if getattr(getattr(exc.orig, "diag", None), "constraint_name", None) in ("product_barcode_unique", "scan_codes_pkey"):
         return JSONResponse(status_code=409, content={
             "code": "DUPLICATE_BARCODE", "field": "barcode", "message": "Barcode sudah digunakan.",
         })

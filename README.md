@@ -4,6 +4,30 @@ An Indonesian retail app for a family shop. Track shelf and warehouse stock, sel
 
 Sign in as Pemilik after [account setup](#local-accounts). The [local dashboard](http://127.0.0.1:5173/) reads the training database. The [practice dashboard](http://127.0.0.1:5173/#simulasi) uses separate synthetic scenarios and a December 31 stock snapshot.
 
+## H36 · Registrasi produk dengan kamera Android
+
+Masuk sebagai **Pemilik → Katalog → Daftar lewat scan**. Uji dahulu di mode latihan. Untuk kamera HP, sambungkan satu Android melalui kabel data ke laptop tepercaya dengan ADB dan izinkan USB debugging. Dari folder proyek di PowerShell jalankan dua perintah ini.
+
+```powershell
+.\tools\start-store.ps1 -Practice -NoBrowser
+.\tools\android-usb.ps1 -Practice
+```
+
+Buka [Katalog latihan di Chrome Android](http://localhost:5122/#katalog), izinkan kamera, lalu ikuti langkah berikut.
+
+1. Aktifkan pencarian online jika diinginkan. Pindai **barcode satuan dasar**. Aplikasi memeriksa katalog lokal lebih dahulu. Jika barcode baru, cocokkan nama, merek, kategori dan foto dengan kemasan. Produk nonpangan dan barcode lokal mungkin perlu diisi manual.
+2. Isi harga jual per satuan. Bila ada, buka **Kemasan renteng dan dus**. Pindai barcode masing-masing dan masukkan jumlah satuan dasar per kemasan. Bila barcode kemasan sama dengan satuan, kosongkan barcode tambahan dan gunakan hitungan manual.
+3. Pemindaian pertama menambah satu kemasan di rak pada formulir. Pilih tujuan rak atau gudang, lalu **Hitung lagi**. Setiap pemindaian berhenti sampai **Pindai berikutnya** ditekan. Jangan menghitung isi dus dua kali. Koreksi angka dengan mengetik. Contoh 3 saset, 1 renteng isi 10 dan 1 dus isi 120 berjumlah 133 saset.
+4. Isi satu tanggal kedaluwarsa bila perlu. Pilih satuan harga pada nota. Ketik harga atau gunakan **Baca harga dari nota**, cocokkan baris dan pilih nominal yang benar. Modal stok awal dibulatkan ke rupiah per satuan. Tinjau jumlah dan total modal sebelum **Simpan stok awal**.
+5. Untuk barang yang sudah tercatat gunakan **Barang masuk** untuk pembelian baru, atau **Rak dan gudang** untuk koreksi. Barcode tambahan bisa diatur di **Ubah harga**. Pencarian barcode kemasan di kasir menambah isi satu kemasan ketika produk dipilih. Di Barang masuk, pilih barang hasil pencarian dan cek kemasan sebelum mengisi harga.
+6. Selesai latihan, jalankan `.\tools\android-usb.ps1 -Practice -Disconnect` lalu matikan USB debugging. Port latihan hanya untuk data fiktif. Untuk mode utama gunakan kedua skrip tanpa `-Practice` dan port 5173 setelah memastikan data awal dan backup siap.
+
+Registrasi hanya untuk stok awal positif satu kali per produk dengan satu biaya dan tanggal kedaluwarsa. Jika stok masih kosong, tambahkan barang biasa di Katalog. Stok awal tidak membuat pembelian atau mengubah saldo kas. Produk, saldo, lot dan mutasi disimpan dalam satu transaksi. Jika koneksi terputus saat menyimpan, cek katalog sebelum mengulangi.
+
+Pencarian opsional mengirim barcode numerik baru melalui server ke [Open Food Facts](https://openfoodfacts.github.io/documentation/docs/Product-Opener/v2/products/get-product-by-code/). Sumber data [Open Food Facts](https://world.openfoodfacts.org/data) (ODbL), foto kontributor (CC BY-SA). Tautan foto tersimpan akan memuat gambar dari server mereka saat ditampilkan. OCR memakai [Tesseract.js](https://github.com/naptha/tesseract.js) dan model Indonesia lokal. Foto nota tidak diunggah. OCR hanya membantu memilih harga, tidak mencatat seluruh nota secara otomatis.
+
+Untuk instalasi lama, cadangkan tiap database termasuk latihan. Terapkan Alembic `0017_scan` dan [grant_scan.sql](backend/grant_scan.sql) sebagai pemilik skema setelah grant sebelumnya. Jalankan `npm ci` di frontend dan mulai ulang API serta frontend. Downgrade menghapus barcode kemasan, merek, dan tautan foto.
+
 ## H35 · Lismatrix Intelligence
 
 Masuk sebagai pemilik dan buka **Dashboard → Lismatrix Intelligence**. Gunakan tombol muat ulang setelah transaksi atau penerimaan barang. Ringkasan hanya membaca data. Saran tidak membuat pesanan, mengubah harga, atau memindahkan stok.
@@ -213,7 +237,7 @@ Assumptions include six packs for wholesale pricing, 80% cash probability, trans
 
 A learning project for small neighborhood shops in Indonesia. It explores how a cash sale changes inventory, daily profit estimates and the sales history used for forecasting.
 
-**Local demo · H35** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
+**Local demo · H36** — The React app manages a searchable catalog, cash and deferred purchases, stock history, cash, transfer and credit checkout, operating expenses and daily reports with receipt links. Use fictional records on loopback only. Use separate owner and helper accounts. Keep this demo on loopback.
 
 [Three-minute walkthrough and verification results](docs/demo.md) · [Synthetic forecasting experiment](ml/README.md)
 

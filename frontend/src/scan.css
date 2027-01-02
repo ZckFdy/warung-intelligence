@@ -1,0 +1,19 @@
+.catalog .scan-launch {
+  display:flex; align-items:center; gap:12px; margin-bottom:16px; border-radius:16px;
+  background:var(--color-blush); color:var(--color-brand); padding:14px 18px;
+  text-align:left; font-size:15px; font-weight:800; width:100%
+}
+.scan-launch small { display:block; font-weight:500; color:#55444b; margin-top:2px }
+.catalog dialog.scan-entry { width:min(550px,96vw); overflow-wrap:anywhere; overscroll-behavior:contain }
+.scan-entry .lookup { display:flex; gap:10px; align-items:center }
+.catalog .scan-entry input[type=checkbox] { width:20px; min-height:20px; height:20px; accent-color:var(--color-brand) }
+.scan-entry summary { cursor:pointer; color:var(--color-brand); font-weight:700; padding:10px 0 }
+.scan-entry h3 { font-weight:800; border-top:1px solid #e6e3e7; padding-top:16px }
+.scan-cols { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; align-items:end }
+.catalog .scan-entry :is(input,select),.catalog .nota input { min-width:0; max-width:100%; width:100%; min-height:44px }
+.scan-entry input[readonly] { background:#f4f4f6 }
+.scan-entry button { min-height:44px }
+.scan-entry fieldset:disabled { opacity:.72 }
+.scan-entry .primary { min-height:48px }
+.nota { max-width:100%; overflow-wrap:anywhere }
+.nota input::file-selector-button { color:var(--color-brand); font-weight:bold; margin-right:8px }

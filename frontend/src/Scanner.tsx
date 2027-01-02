@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { ScanBarcode, X } from 'lucide-react'
 
-export function Scanner({ onCode }: { onCode: (value: string) => void }) {
+export function Scanner({ onCode, label = "Pindai", counting }: { onCode: (value: string) => void, label?: string, counting?: string }) {
+  const armed = useRef(true)
+  const [paused, pause] = useState(false)
   const [open, setOpen] = useState(false)
   const [error, setError] = useState('')
   const [torch, setTorch] = useState<boolean | null>(null)
@@ -54,6 +56,7 @@ export function Scanner({ onCode }: { onCode: (value: string) => void }) {
         await preview.play()
         if (cancelled) return
         timer = window.setInterval(() => {
+          if (!armed.current) return
           const code = scan(preview)
           if (!code) return
           if (!/^[A-Za-z0-9._/-]{1,64}$/.test(code)) {
@@ -61,7 +64,7 @@ export function Scanner({ onCode }: { onCode: (value: string) => void }) {
             setError('Format barcode tidak didukung. Ketik kode secara manual.')
             return
           }
-          close()
+          if (counting) { armed.current = false; pause(true) } else close()
           receive.current(code)
         }, 220)
       } catch {
@@ -78,7 +81,7 @@ export function Scanner({ onCode }: { onCode: (value: string) => void }) {
 
   return <>
     <button type="button" className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-blush px-3 text-brand"
-      onClick={() => { setError(''); setTorch(null); setOpen(true) }}><ScanBarcode size={20}/>Pindai</button>
+      onClick={() => { armed.current = true; pause(false); setError(''); setTorch(null); setOpen(true) }}><ScanBarcode size={20}/>{label}</button>
     {open && <dialog ref={dialog} aria-label="Pindai barcode" onCancel={() => setOpen(false)}>
       <div className="mb-3 flex items-center justify-between"><strong>Pindai barcode</strong>
         <button type="button" className="p-2" aria-label="Tutup kamera" onClick={() => setOpen(false)}><X/></button>
@@ -87,6 +90,11 @@ export function Scanner({ onCode }: { onCode: (value: string) => void }) {
         <video muted playsInline ref={video} className="min-h-40 w-full"/>
         <div className="absolute inset-x-4 top-1/2 h-0.5 bg-red-500"/>
       </div>
+      {counting && <p role="status" className="my-3 font-bold">{counting}</p>}
+      {paused && <div className="flex flex-wrap gap-3">
+        <button type="button" className="primary" onClick={() => { armed.current = true; pause(false) }}>Pindai berikutnya</button>
+        <button type="button" onClick={() => setOpen(false)}>Selesai</button>
+      </div>}
       {!error && torch !== null && <button type="button" className="mt-3 min-h-11 w-full rounded-xl bg-blush text-brand" aria-pressed={torch} onClick={light}>
         {torch ? 'Matikan lampu' : 'Nyalakan lampu'}
       </button>}

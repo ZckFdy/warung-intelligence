@@ -1,4 +1,4 @@
-import { packages } from './units'
+import { packages, scannedPackage } from './units'
 import { enableIware, isAutomatic, isPrinting, releaseIware } from './iware'
 import { apiFetch, read } from './shop'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -197,11 +197,13 @@ export function Cashier({ role }: { role: string }) {
             : !matches ? <p>Memuat…</p> : !matches.length ? <p>Tidak ada barang yang cocok.</p>
             : matches.map(product => {
               const row = cart.find(r => r.product.id === product.id)
+              const pack = scannedPackage(product, search.query.trim())
+              const step = pack?.factor ?? 1
               return <button className="stock-choice" key={product.id}
-                disabled={locked || (row?.count ?? 0) >= saleable(product) || (!!row && price(row.product, row.count) !== price(product, row.count))}
-                onClick={() => update(product, (row?.count ?? 0) + 1)}>
-                <span>{product.name}<small className="mt-1 block font-normal text-slate-600">{product.code} · Rak {saleable(product)} {product.unit}</small></span>
-                <span>{money(product.sale_price)}
+                disabled={locked || (row?.count ?? 0) + step > saleable(product) || (!!row && price(row.product, row.count) !== price(product, row.count))}
+                onClick={() => update(product, (row?.count ?? 0) + step)}>
+                <span>{product.name}<small className="mt-1 block font-normal text-slate-600">{product.code} {pack && "· +" + step + " " + product.unit + " / " + pack.unit} · Rak {saleable(product)} {product.unit}</small></span>
+                <span>{money(pack ? price(product, (row?.count ?? 0) + step) * step : product.sale_price)}
                   {!!product.wholesale_min && <small className="block text-brand">≥{product.wholesale_min} · {money(product.wholesale_price!)}</small>}
                 </span>
                 {saleable(product) ? <Plus size={19}/> : <span className="stock habis">Habis</span>}

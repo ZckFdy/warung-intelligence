@@ -1,3 +1,4 @@
+import { ScanEntry } from './ScanEntry'
 import { ExcelImport } from './ExcelImport'
 import { Scanner } from './Scanner'
 import { apiFetch } from './shop'
@@ -9,7 +10,7 @@ import { Movements } from './Receiving'
 type Kind = 'products' | 'suppliers'
 type Supplier = { id: number; name: string; note: string | null }
 type Product = import("./units").Units & {
-  id: number; name: string; code: string; category: string | null; unit: string
+  photo_url?:string; brand?:string; id: number; name: string; code: string; category: string | null; unit: string
   wholesale_min?: number; wholesale_price?: number; barcode?: string | null; warehouse: number; available: number; soon: number; expired: number
   sale_price: number; minimum_stock: number; quantity: number; status: string
 }
@@ -24,6 +25,8 @@ function EntryForm({ kind, close, saved, editing }: {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [barcode, setBarcode] = useState(editing?.barcode ?? '')
+  const [pack, setPack] = useState(editing?.pack_barcode ?? '')
+  const [box, setBox] = useState(editing?.case_barcode ?? '')
   const [unit, setUnit] = useState(editing?.unit ?? '')
   const product = kind === 'products'
   useEffect(() => { dialog.current?.showModal() }, [])
@@ -44,6 +47,8 @@ function EntryForm({ kind, close, saved, editing }: {
     const payload = editing ? {
       ...(tier.wholesale_min !== (editing.wholesale_min || 0) || tier.wholesale_price !== (editing.wholesale_price || 0) ? tier : {}),
       ...(barcode.trim() !== (editing.barcode || '') ? { barcode: barcode.trim() || null } : {}),
+      ...(pack.trim() !== (editing.pack_barcode || '') ? {pack_barcode:pack.trim() || null} : {}),
+      ...(box.trim() !== (editing.case_barcode || '') ? {case_barcode:box.trim() || null} : {}),
       ...(sizes.pack_size !== (editing.pack_size || 0) ? { pack_size: sizes.pack_size } : {}),
       ...(sizes.case_size !== (editing.case_size || 0) ? { case_size: sizes.case_size } : {}),
       sale_price: Number(fields.sale_price), minimum_stock: Number(fields.minimum_stock),
@@ -87,6 +92,10 @@ function EntryForm({ kind, close, saved, editing }: {
               placeholder="Pindai atau ketik" onChange={e => setBarcode(e.target.value)}/></label>
             <Scanner onCode={setBarcode}/>
           </div>
+          {editing && <>
+            <div className="flex items-end gap-2"><label className="grow">Barcode renteng / pak<input value={pack} onChange={e => setPack(e.target.value)}/></label><Scanner label="Pindai pak" onCode={setPack}/></div>
+            <div className="flex items-end gap-2"><label className="grow">Barcode dus<input value={box} onChange={e => setBox(e.target.value)}/></label><Scanner label="Pindai dus" onCode={setBox}/></div>
+          </>}
           {!editing && <div className="grid grid-cols-2 gap-3">
             <label>Kategori (opsional)<input name="category" placeholder="Makanan"/></label>
             <label>Satuan<input required name="unit" value={unit} onChange={e => setUnit(e.target.value)} pattern=".*\S.*" placeholder="bungkus"/></label>
@@ -176,6 +185,7 @@ export function Catalog() {
       <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Katalog</h1>
       <button className="primary" onClick={() => { setNotice(''); setAdding(true) }}><Plus size={18}/>Tambah {labels[kind]}</button>
     </div>
+    {product && <ScanEntry saved={() => {resetFilters(); setRevision(r => r + 1)}}/>}
     {product && <ExcelImport saved={(count, opening) => {
       resetFilters(); setNotice(opening ? 'Stok awal ' + count + ' produk tersimpan.' : count + ' produk berhasil diimpor. Stok awal nol.'); setRevision(r => r + 1)
     }}/>}
@@ -213,7 +223,10 @@ export function Catalog() {
               <thead><tr>{(product ? ['Barang', 'Harga jual', 'Stok', 'Minimum', 'Status'] : ['Nama pemasok', 'Catatan']).map(title => <th key={title}>{title}</th>)}</tr></thead>
               <tbody>{result.items.map(item => <tr key={item.id}>
                 {'code' in item ? <>
-                  <td><strong>{item.name}</strong><div className="mt-1 text-xs text-slate-500">{item.code}{item.category && ' · ' + item.category}</div>
+                  <td>{item.photo_url && <a target="_blank" rel="noreferrer" href={'https://world.openfoodfacts.org/product/'+encodeURIComponent(item.barcode || '')}>
+                    <img loading="lazy" referrerPolicy="no-referrer" src={item.photo_url} alt="Open Food Facts · CC BY-SA"
+                      className="mb-1 h-14 w-14 object-contain" onError={e => {e.currentTarget.hidden=true}}/></a>}
+                    <strong>{item.name}</strong>{item.brand && <small className="block">{item.brand}</small>}<div className="mt-1 text-xs text-slate-500">{item.code}{item.category && ' · ' + item.category}</div>
                     {item.barcode && <div className="text-xs text-slate-600">{item.barcode}</div>}
                     <button className="mt-2 text-brand underline" onClick={() => setSelected(item)}>Riwayat stok</button>
                     <button className="block text-brand underline" onClick={() => setLocations(item)}>Rak dan gudang</button></td>

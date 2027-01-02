@@ -63,3 +63,23 @@ test('receiving confirms package cost and conversion before saving', async ({ pa
   await page.getByText('Simpan pembelian').click()
   await expect(page.getByText('Masuk 80 bungkus')).toBeVisible()
 })
+
+test('barcode dus selects its purchase unit and adds a full case at checkout', async ({page}) => {
+  const item = {...products[0],case_barcode:'00040',pack_barcode:'00005'}
+  await page.route('**/api/v1/products?*', route => route.fulfill({json:{items:[item],total:1}}))
+  await page.route('**/api/v1/suppliers?*', route => route.fulfill({json:{items:[{id:1,name:'Demo'}],total:1}}))
+  await page.goto('/#kasir')
+  await page.getByLabel('Cari barang').fill('00040')
+  const choice=page.getByRole('button',{name:/Mi instan.*40 bungkus/})
+  await choice.click()
+  await expect(page.getByLabel('Jumlah MI')).toHaveValue('40')
+  await expect(choice).toBeDisabled()
+  await page.getByLabel('Cari barang').fill('00005')
+  await page.getByRole('button',{name:/Mi instan.*5 bungkus/}).click()
+  await expect(page.getByLabel('Jumlah MI')).toHaveValue('45')
+  await page.goto('/#barang-masuk')
+  await page.getByLabel('Cari barang').fill('00040')
+  await page.getByLabel('Barang 1').selectOption('1')
+  await expect(page.getByLabel('Kemasan 1')).toHaveValue('dus')
+  await expect(page.getByLabel('Harga beli per dus')).toHaveValue('')
+})
