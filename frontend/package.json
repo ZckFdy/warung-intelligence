@@ -13,7 +13,7 @@
     "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
     "@tesseract.js-data/ind": "1.0.0",
     "@zxing/library": "0.21.3",
-    "lucide-react": "^1.95.0",
+    "lucide-react": "^1.96.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tesseract.js": "7.0.0"
