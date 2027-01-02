@@ -1,5 +1,6 @@
+import { Nota } from './Nota'
 import { reasons } from './Locations'
-import { packages, type Package, type Units } from './units'
+import { scannedPackage, packages, type Package, type Units } from './units'
 import { byId, ProductSearch, useProductSearch } from './ProductSearch'
 import { apiFetch } from './shop'
 import { date, money, options, read } from './shop'
@@ -210,7 +211,8 @@ export function Receiving() {
               <label>Barang {i + 1}
                 <select required value={line.product_id || ''} onChange={e => {
                   const id = Number(e.target.value)
-                  change(i, { ...blank(), product_id: id })
+                  const chosen = choices.find(p => p.id === id)
+                  change(i, { ...blank(), product_id: id, package: chosen && scannedPackage(chosen, search.query.trim()) })
                   setSelected(choices.filter(p => p.id === id || lines.some((r, j) => j !== i && r.product_id === p.id)))
                 }}>
                   <option value="">Pilih barang</option>
@@ -227,6 +229,7 @@ export function Receiving() {
                 </select>
               </label>}
               {product && <>
+                <Nota key={product.id} target={line.package?.unit || product.unit} apply={value => change(i, {unit_cost:value})}/>
                 <label>Lokasi {i + 1}
                   <select value={line.location || 'shelf'} onChange={e => change(i, {
                     location: e.target.value === 'warehouse' ? 'warehouse' : undefined,

@@ -3,6 +3,11 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig(({ mode }) => ({
+  // Tesseract constructs the model filename from the language code.
+  build: { rollupOptions: { output: {
+    assetFileNames: asset => asset.names.includes('ind.traineddata.gz')
+      ? 'assets/ind.traineddata.gz' : 'assets/[name]-[hash][extname]',
+  } } },
   optimizeDeps: { include: ['@zxing/library'] },
   plugins: [react(), tailwindcss()],
   server: {
